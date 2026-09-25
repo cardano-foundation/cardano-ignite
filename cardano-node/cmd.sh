@@ -32,6 +32,7 @@ SYSTEM_START="${SYSTEM_START:-$(date -d "@$(( ( $(date +%s) / 180 ) * 180 ))" +%
 TYPE="${TYPE:-bprelay}"
 USE_LEDGER_AFTER_SLOT="${USE_LEDGER_AFTER_SLOT:-0}"
 TX_SUBMISSION_LOGIC_VERSION="${TX_SUBMISSION_LOGIC_VERSION:-1}"
+MEMPOOL_MONITOR_INTERVAL="${MEMPOOL_MONITOR_INTERVAL:-}"
 
 # A static node only talks to its EXTRA_LOCALROOTS: no ledger peers, no peer sharing
 if [[ "${STATIC_LOCALROOTS}" == "true" ]]; then
@@ -517,6 +518,10 @@ EOF
     chmod 0600 "${PGPASS}"
 }
 
+mempool_monitor() {
+    /mempool-monitor.sh
+}
+
 start_node_exporter() {
     node_exporter >/dev/null 2>&1
 }
@@ -677,6 +682,9 @@ main() {
     fi
     if [ "${TYPE,,}" = "txg" ]; then
 	tx_generator &
+    fi
+    if [ -n "${MEMPOOL_MONITOR_INTERVAL}" ] && [ "${MEMPOOL_MONITOR_INTERVAL}" != "0" ]; then
+        mempool_monitor &
     fi
     /node_routes.sh
     start_node_exporter &
