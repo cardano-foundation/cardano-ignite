@@ -76,6 +76,7 @@ the cardano-node version in use.
 |[global_network_2c_static](./testnets/global_network_2c_static/)    |4 pools, 16 nodes          |Source          |global_network_2c with a fully static topology: no peer sharing, no ledger peers.  |
 |[global_network_3c_ladder](./testnets/global_network_3c_ladder/)    |12 pools, 48 nodes         |Source          |Three-continent A/B testnet on a static crossed ladder with a large diameter, needs 16 threads.|
 |[global_network_3c_ladder_xl](./testnets/global_network_3c_ladder_xl/)|24 pools, 96 nodes         |Source          |global_network_3c_ladder with twice the pools and clients, plus chords: relay diameter 4. Needs 16 threads.|
+|[global_network_3c_xl](./testnets/global_network_3c_xl/)            |18 pools, 96 nodes         |Source          |global_network_3c_ladder_xl with ledger peers, peer sharing and private relays. Needs 16 threads.|
 
 ## Requirements
 
