@@ -61,6 +61,10 @@ WORKDIR /
 
 FROM docker.io/debian:stable-20261123-slim AS cardano-ignite-base
 
+# UTF-8 by default, e.g. so Template Haskell can read non-ASCII source files.
+# Images that need another locale override it.
+ENV LANG=C.UTF-8
+
 # connect-timeout/retry guard the connection phase; speed-limit/speed-time
 # abort a transfer that stalls after connecting (below 1 kB/s for 30s),
 # which would otherwise hang a build forever.

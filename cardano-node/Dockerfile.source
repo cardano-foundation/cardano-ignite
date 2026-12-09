@@ -4,9 +4,6 @@ ARG HASKELL_BUILDER_IMAGE=scratch
 
 FROM ${HASKELL_BUILDER_IMAGE} AS build
 
-# UTF-8 locale so Template Haskell can read non-ASCII source files
-ENV LANG=C.UTF-8
-
 # NOTE:
 # Additional ARG definitions can be found further below in the Dockerfile.
 
