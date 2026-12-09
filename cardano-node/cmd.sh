@@ -25,10 +25,17 @@ PORT="${PORT:-3001}"
 PROFILING="${PROFILING:-}"
 CARDANO_NODE_RTS_OPTS="${CARDANO_NODE_RTS_OPTS:-}"
 SHUTDOWN_ON_BLOCK="${SHUTDOWN_ON_BLOCK:-}"
+STATIC_LOCALROOTS="${STATIC_LOCALROOTS:-false}"
 SYSTEM_START="${SYSTEM_START:-$(date -d "@$(( ( $(date +%s) / 180 ) * 180 ))" +%Y-%m-%dT%H:%M:00Z)}"
 TYPE="${TYPE:-bprelay}"
 USE_LEDGER_AFTER_SLOT="${USE_LEDGER_AFTER_SLOT:-0}"
 TX_SUBMISSION_LOGIC_VERSION="${TX_SUBMISSION_LOGIC_VERSION:-1}"
+
+# A static node only talks to its EXTRA_LOCALROOTS: no ledger peers, no peer sharing
+if [[ "${STATIC_LOCALROOTS}" == "true" ]]; then
+    USE_LEDGER_AFTER_SLOT=-1
+    PEER_SHARING=false
+fi
 
 # Configuration files
 BYRON_GENESIS_JSON="${BYRON_GENESIS_JSON:-/opt/cardano-node/pools/${POOL_ID}/configs/byron-genesis.json}"
@@ -391,9 +398,16 @@ config_topology() {
       privaterelay_config_topology_json
       ;;
     *)
+      echo "Invalid TYPE: ${TYPE}" >&2
       exit 1
       ;;
     esac
+
+    # Only EXTRA_LOCALROOTS, for testnets that list every edge. The per-type
+    # topology above still checks TYPE and RELAY_ID.
+    if [[ "${STATIC_LOCALROOTS}" == "true" ]]; then
+        client_config_topology_json
+    fi
 
     if [[ -n "${EXTRA_LOCALROOTS:-}" ]]; then
         jq --arg hosts "${EXTRA_LOCALROOTS}" '
