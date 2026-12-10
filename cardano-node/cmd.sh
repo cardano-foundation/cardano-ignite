@@ -569,6 +569,22 @@ assemble_command() {
     fi
 }
 
+# For the run after the shutdown run: no shutdown flag, no profiling and no
+# RTS flags that write output, so the files of the shutdown run are kept.
+disable_shutdown_run() {
+    SHUTDOWN_ON_BLOCK=""
+    PROFILING=""
+    local arg opts=() kept=()
+    read -ra opts <<< "${CARDANO_NODE_RTS_OPTS}"
+    for arg in "${opts[@]}"; do
+        case "${arg}" in
+            -p*|-P*|-h*|-i*|-l*|-ol*) ;;
+            *) kept+=("${arg}") ;;
+        esac
+    done
+    CARDANO_NODE_RTS_OPTS="${kept[*]}"
+}
+
 # Run cardano-node as a child so that a stop signal can be passed on to it
 run_node() {
     "${cmd[@]}" &
@@ -623,6 +639,15 @@ main() {
     start_process_exporter &
     localroot_edges &
 
+    # The shutdown run happens once per data volume
+    local shutdown_marker="${DATA_PATH}/shutdown_run_done"
+    local shutdown_run=false
+    if [ -f "${shutdown_marker}" ]; then
+        disable_shutdown_run
+    elif [ "${TYPE,,}" != "txg" ] && [ -n "${SHUTDOWN_ON_BLOCK}" ]; then
+        shutdown_run=true
+    fi
+
     stopping=false
     node_pid=""
     node_exit_code=0
@@ -630,10 +655,10 @@ main() {
     assemble_command
     run_node
 
-    if [ -n "${SHUTDOWN_ON_BLOCK}" ] && [ "${stopping}" = false ] && [ "${node_exit_code}" -eq 0 ]; then
-        echo "cardano-node exited (code ${node_exit_code}); SHUTDOWN_ON_BLOCK set, restarting without shutdown-on-block."
-        SHUTDOWN_ON_BLOCK=""
-        PROFILING=""
+    if [ "${shutdown_run}" = true ] && [ "${stopping}" = false ] && [ "${node_exit_code}" -eq 0 ]; then
+        echo "cardano-node reached its shutdown block, restarting without the shutdown flag."
+        touch "${shutdown_marker}"
+        disable_shutdown_run
         assemble_command
         run_node
     fi
