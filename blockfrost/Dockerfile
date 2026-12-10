@@ -48,10 +48,10 @@ RUN yarn --frozen-lockfile && \
 
 RUN install --directory --owner=root --group=root --mode=0755 /usr/local/src/cardano-cli
 
-RUN curl --proto '=https' --tlsv1.3 \
+RUN curl --proto '=https' --tlsv1.3 --fail \
         --location https://github.com/IntersectMBO/cardano-cli/releases/download/cardano-cli-${CARDANO_CLI_VERSION}/cardano-cli-${CARDANO_CLI_VERSION}-x86_64-linux.tar.gz \
         --output /usr/local/src/cardano-cli/cardano-cli-${CARDANO_CLI_VERSION}-x86_64-linux.tar.gz
-RUN curl --proto '=https' --tlsv1.3 \
+RUN curl --proto '=https' --tlsv1.3 --fail \
         --location https://github.com/IntersectMBO/cardano-cli/releases/download/cardano-cli-${CARDANO_CLI_VERSION}/cardano-cli-${CARDANO_CLI_VERSION}-sha256sums.txt \
         --output /usr/local/src/cardano-cli/cardano-cli-${CARDANO_CLI_VERSION}-sha256sums.txt
 

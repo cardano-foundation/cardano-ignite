@@ -15,10 +15,10 @@ RUN ln -snf /usr/share/zoneinfo/${TZ} /etc/localtime && \
 RUN install --directory --owner=root --group=root --mode=0755 /usr/local/src/cardano-cli
 
 WORKDIR /usr/local/src/cardano-cli
-RUN curl --proto '=https' --tlsv1.3 \
+RUN curl --proto '=https' --tlsv1.3 --fail \
         --location "${CARDANO_CLI_URL}" \
         --output "$(basename "${CARDANO_CLI_URL%%\?*}")"
-RUN curl --proto '=https' --tlsv1.3 \
+RUN curl --proto '=https' --tlsv1.3 --fail \
         --location "${CARDANO_CLI_SHA256_URL}" \
         --output "$(basename "${CARDANO_CLI_SHA256_URL%%\?*}")"
 
