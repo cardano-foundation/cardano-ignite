@@ -25,6 +25,7 @@ PORT="${PORT:-3001}"
 PROFILING="${PROFILING:-}"
 CARDANO_NODE_RTS_OPTS="${CARDANO_NODE_RTS_OPTS:-}"
 SHUTDOWN_ON_BLOCK="${SHUTDOWN_ON_BLOCK:-}"
+SHUTDOWN_ON_SLOT="${SHUTDOWN_ON_SLOT:-}"
 STATIC_LOCALROOTS="${STATIC_LOCALROOTS:-false}"
 STATIC_LOCALROOTS="${STATIC_LOCALROOTS,,}"
 SYSTEM_START="${SYSTEM_START:-$(date -d "@$(( ( $(date +%s) / 180 ) * 180 ))" +%Y-%m-%dT%H:%M:00Z)}"
@@ -91,6 +92,10 @@ verify_environment_variables() {
     fi
     if ! [[ "${EGRESS_POLL_INTERVAL}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
         echo "Invalid EGRESS_POLL_INTERVAL: ${EGRESS_POLL_INTERVAL}, expected seconds as a number" >&2
+        exit 1
+    fi
+    if [ -n "${SHUTDOWN_ON_BLOCK}" ] && [ -n "${SHUTDOWN_ON_SLOT}" ]; then
+        echo "SHUTDOWN_ON_BLOCK and SHUTDOWN_ON_SLOT are both set, cardano-node accepts only one" >&2
         exit 1
     fi
 }
@@ -564,8 +569,12 @@ assemble_command() {
         cmd+=(+RTS "${rts_args[@]}" -RTS)
     fi
 
-    if [ -n "${SHUTDOWN_ON_BLOCK}" ] && [ "${TYPE,,}" != "txg" ]; then
-        cmd+=(--shutdown-on-block-synced ${SHUTDOWN_ON_BLOCK})
+    if [ "${TYPE,,}" != "txg" ]; then
+        if [ -n "${SHUTDOWN_ON_BLOCK}" ]; then
+            cmd+=(--shutdown-on-block-synced ${SHUTDOWN_ON_BLOCK})
+        elif [ -n "${SHUTDOWN_ON_SLOT}" ]; then
+            cmd+=(--shutdown-on-slot-synced ${SHUTDOWN_ON_SLOT})
+        fi
     fi
 }
 
@@ -573,6 +582,7 @@ assemble_command() {
 # RTS flags that write output, so the files of the shutdown run are kept.
 disable_shutdown_run() {
     SHUTDOWN_ON_BLOCK=""
+    SHUTDOWN_ON_SLOT=""
     PROFILING=""
     local arg opts=() kept=()
     read -ra opts <<< "${CARDANO_NODE_RTS_OPTS}"
@@ -644,7 +654,7 @@ main() {
     local shutdown_run=false
     if [ -f "${shutdown_marker}" ]; then
         disable_shutdown_run
-    elif [ "${TYPE,,}" != "txg" ] && [ -n "${SHUTDOWN_ON_BLOCK}" ]; then
+    elif [ "${TYPE,,}" != "txg" ] && [ -n "${SHUTDOWN_ON_BLOCK}${SHUTDOWN_ON_SLOT}" ]; then
         shutdown_run=true
     fi
 
@@ -656,7 +666,7 @@ main() {
     run_node
 
     if [ "${shutdown_run}" = true ] && [ "${stopping}" = false ] && [ "${node_exit_code}" -eq 0 ]; then
-        echo "cardano-node reached its shutdown block, restarting without the shutdown flag."
+        echo "cardano-node reached its shutdown block or slot, restarting without the shutdown flag."
         touch "${shutdown_marker}"
         disable_shutdown_run
         assemble_command
