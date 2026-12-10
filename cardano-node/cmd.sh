@@ -56,6 +56,13 @@ write_file() {
     # Redirect the output to the temporary file
     cat >"${tmp_file}"
 
+    # No output means the command writing to us failed
+    if [ ! -s "${tmp_file}" ]; then
+        rm -f "${tmp_file}"
+        echo "No output for ${1}, leaving it unchanged" >&2
+        return 1
+    fi
+
     # Replace the original file
     mv --force "${tmp_file}" "${1}"
 }
@@ -75,6 +82,10 @@ verify_environment_variables() {
     if [ -z "${POOL_ID}" ]; then
         echo "POOL_ID not defined, exiting..."
         sleep 60
+        exit 1
+    fi
+    if ! [[ "${EGRESS_POLL_INTERVAL}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+        echo "Invalid EGRESS_POLL_INTERVAL: ${EGRESS_POLL_INTERVAL}, expected seconds as a number" >&2
         exit 1
     fi
 }
