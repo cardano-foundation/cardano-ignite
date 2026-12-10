@@ -43,9 +43,21 @@ WORKDIR /usr/local/src
 RUN git init cardano-node
 
 WORKDIR /usr/local/src/cardano-node
-RUN git fetch --depth 1 ${CARDANO_NODE_REPO} ${CARDANO_NODE_REF} && \
+# CARDANO_NODE_REF is a tag or a full commit SHA. A branch would be fetched
+# once and then served from the layer cache after it moves.
+RUN if ! expr "${CARDANO_NODE_REF}" : '[0-9a-f]\{40\}$' >/dev/null; then \
+      tag="$(git ls-remote --tags ${CARDANO_NODE_REPO} "refs/tags/${CARDANO_NODE_REF}")" || exit 1; \
+      if [ -z "${tag}" ]; then \
+        echo "CARDANO_NODE_REF must be a tag or a full commit SHA, not '${CARDANO_NODE_REF}'." >&2; \
+        echo "For a branch use the SHA from: git ls-remote ${CARDANO_NODE_REPO} <branch>" >&2; \
+        exit 1; \
+      fi; \
+    fi && \
+    git fetch --depth 1 ${CARDANO_NODE_REPO} ${CARDANO_NODE_REF} && \
     git checkout FETCH_HEAD && \
-    git submodule update --init --recursive
+    git submodule update --init --recursive && \
+    git rev-parse HEAD > /usr/local/src/cardano-node.rev && \
+    echo "cardano-node ${CARDANO_NODE_REF}: $(cat /usr/local/src/cardano-node.rev)"
 RUN echo "package *\n\
   ghc-options: +RTS -A128m -n2m -RTS\n\
 \n\
@@ -164,6 +176,8 @@ RUN install --directory --owner=root --group=root --mode=0755 /opt/cardano-node 
 
 COPY --from=testnet_builder --chown=cardano:cardano /tmp/testnet/pools /opt/cardano-node/pools
 COPY --from=testnet_builder --chown=cardano:cardano /tmp/testnet/utxos /opt/cardano-node/utxos
+# The commit the node was built from; source builds report a zero git rev
+COPY --from=build --chown=cardano:cardano /usr/local/src/cardano-node.rev /opt/cardano-node/git-rev
 
 # tx-generator
 

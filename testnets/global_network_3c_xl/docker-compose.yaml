@@ -26,9 +26,10 @@
 # Defaults: A = 11.1.3 (TxSubmissionLogicV1), B = 11.2.3 (TxSubmissionLogicV1),
 # clients = 11.1.3 (TxSubmissionLogicV1).
 #
-# Example, B on a branch with TxSubmissionLogicV2:
-#   CARDANO_NODE_REF_B=my-branch
-#   CARDANO_NODE_IMAGE_TAG_B=my_branch_b
+# Example, B on a commit with TxSubmissionLogicV2 (a tag or a full SHA, not a
+# branch name):
+#   CARDANO_NODE_REF_B=<commit sha>
+#   CARDANO_NODE_IMAGE_TAG_B=my_commit_b
 #   TX_SUBMISSION_LOGIC_VERSION_B=2
 
 x-base: &base
