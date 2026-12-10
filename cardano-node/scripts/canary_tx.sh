@@ -196,7 +196,9 @@ wait_canary_transaction() {
 
     current_epoch=$(date +%s)
     sleep_seconds=$(( "${target_epoch} - ${current_epoch}" ))
-    sleep "${sleep_seconds}"
+    if [ "${sleep_seconds}" -gt 0 ]; then
+        sleep "${sleep_seconds}"
+    fi
 }
 
 submit_canary_transaction() {
