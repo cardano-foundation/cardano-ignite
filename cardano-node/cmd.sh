@@ -569,6 +569,23 @@ assemble_command() {
     fi
 }
 
+# Run cardano-node as a child so that a stop signal can be passed on to it
+run_node() {
+    "${cmd[@]}" &
+    node_pid=$!
+    # wait also returns when a signal arrives
+    while kill -0 "${node_pid}" 2>/dev/null; do
+        wait "${node_pid}" && node_exit_code=0 || node_exit_code=$?
+    done
+}
+
+stop_node() {
+    stopping=true
+    if [ -n "${node_pid}" ]; then
+        kill -TERM "${node_pid}" 2>/dev/null || true
+    fi
+}
+
 # Establish run order
 main() {
     verify_environment_variables
@@ -605,22 +622,22 @@ main() {
     start_node_exporter &
     start_process_exporter &
     localroot_edges &
-    assemble_command
-    set +e
-    "${cmd[@]}"
-    node_exit_code=$?
-    set -e
 
-    if [ -n "${SHUTDOWN_ON_BLOCK}" ] && [ "${node_exit_code}" -eq 0 ]; then
+    stopping=false
+    node_pid=""
+    node_exit_code=0
+    trap stop_node TERM INT
+    assemble_command
+    run_node
+
+    if [ -n "${SHUTDOWN_ON_BLOCK}" ] && [ "${stopping}" = false ] && [ "${node_exit_code}" -eq 0 ]; then
         echo "cardano-node exited (code ${node_exit_code}); SHUTDOWN_ON_BLOCK set, restarting without shutdown-on-block."
         SHUTDOWN_ON_BLOCK=""
-	PROFILING=""
+        PROFILING=""
         assemble_command
-        "${cmd[@]}"
-    else
-        exit ${node_exit_code}
+        run_node
     fi
-
+    exit ${node_exit_code}
 }
 
 main
