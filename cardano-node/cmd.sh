@@ -26,6 +26,7 @@ PROFILING="${PROFILING:-}"
 CARDANO_NODE_RTS_OPTS="${CARDANO_NODE_RTS_OPTS:-}"
 SHUTDOWN_ON_BLOCK="${SHUTDOWN_ON_BLOCK:-}"
 STATIC_LOCALROOTS="${STATIC_LOCALROOTS:-false}"
+STATIC_LOCALROOTS="${STATIC_LOCALROOTS,,}"
 SYSTEM_START="${SYSTEM_START:-$(date -d "@$(( ( $(date +%s) / 180 ) * 180 ))" +%Y-%m-%dT%H:%M:00Z)}"
 TYPE="${TYPE:-bprelay}"
 USE_LEDGER_AFTER_SLOT="${USE_LEDGER_AFTER_SLOT:-0}"
@@ -82,6 +83,10 @@ verify_environment_variables() {
     if [ -z "${POOL_ID}" ]; then
         echo "POOL_ID not defined, exiting..."
         sleep 60
+        exit 1
+    fi
+    if [[ "${STATIC_LOCALROOTS}" != "true" && "${STATIC_LOCALROOTS}" != "false" ]]; then
+        echo "Invalid STATIC_LOCALROOTS: ${STATIC_LOCALROOTS}, expected true or false" >&2
         exit 1
     fi
     if ! [[ "${EGRESS_POLL_INTERVAL}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
