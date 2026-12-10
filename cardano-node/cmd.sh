@@ -124,7 +124,8 @@ config_config_json() {
             exit 1
             ;;
     esac
-    jq ".LedgerDB = ${ledger_db_json}" "${CONFIG_JSON}" | write_file "${CONFIG_JSON}"
+    # Keep the other generated LedgerDB settings, e.g. the snapshot interval
+    jq ".LedgerDB = ((.LedgerDB // {}) | del(.Backend, .LiveTablesPath, .LSMDatabasePath)) + ${ledger_db_json}" "${CONFIG_JSON}" | write_file "${CONFIG_JSON}"
     # Random delay range (seconds) before a requested ledger snapshot is written
     if ! [[ "${LEDGER_SNAPSHOT_MIN_DELAY}" =~ ^[0-9]+$ && "${LEDGER_SNAPSHOT_MAX_DELAY}" =~ ^[0-9]+$ ]] ||
        [ "${LEDGER_SNAPSHOT_MIN_DELAY}" -gt "${LEDGER_SNAPSHOT_MAX_DELAY}" ]; then
@@ -132,7 +133,7 @@ config_config_json() {
         echo "Expected non-negative integer seconds with MIN <= MAX" >&2
         exit 1
     fi
-    jq ".LedgerDB.Snapshots = {\"MinDelay\": ${LEDGER_SNAPSHOT_MIN_DELAY}, \"MaxDelay\": ${LEDGER_SNAPSHOT_MAX_DELAY}}" "${CONFIG_JSON}" | write_file "${CONFIG_JSON}"
+    jq ".LedgerDB.Snapshots += {\"MinDelay\": ${LEDGER_SNAPSHOT_MIN_DELAY}, \"MaxDelay\": ${LEDGER_SNAPSHOT_MAX_DELAY}}" "${CONFIG_JSON}" | write_file "${CONFIG_JSON}"
 
     jq ".EgressPollInterval = ${EGRESS_POLL_INTERVAL}" "${CONFIG_JSON}" | write_file "${CONFIG_JSON}"
 
