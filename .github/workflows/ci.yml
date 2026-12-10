@@ -38,6 +38,8 @@ jobs:
           sudo apt install --no-install-recommends -y ca-certificates curl iproute2 make shellcheck tar
           curl --proto '=https' --tlsv1.3 --connect-timeout 15 --retry 5 --location https://github.com/mikefarah/yq/releases/download/v4.47.2/yq_linux_amd64.tar.gz --output /tmp/yq_linux_amd64.tar.gz
           sudo tar --extract --gzip --file=/tmp/yq_linux_amd64.tar.gz --directory=/usr/local/bin ./yq_linux_amd64 --transform='s|yq_linux_amd64|yq|' --no-same-owner
+          curl --proto '=https' --tlsv1.3 --connect-timeout 15 --retry 5 --fail --location https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64 --output /tmp/hadolint
+          sudo install --owner=root --group=root --mode=0755 /tmp/hadolint /usr/local/bin/hadolint
 
       - name: Check syntax
         run: make check

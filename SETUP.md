@@ -33,6 +33,17 @@ Please install the dependencies below. All commands are compatible with Debian 1
   sudo tar --extract --gzip --file=/tmp/yq_linux_amd64.tar.gz --directory=/usr/local/bin ./yq_linux_amd64 --transform='s|yq_linux_amd64|yq|' --no-same-owner
   ```
 
+- Optional: install `shellcheck` and `hadolint`. `make check` uses them to lint
+  the shell scripts and Dockerfiles, and skips the linter that is missing.
+
+  ```
+  sudo apt install --no-install-recommends -y shellcheck
+  curl --proto '=https' --tlsv1.3 --fail \
+      --location https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64 \
+      --output /tmp/hadolint
+  sudo install --owner=root --group=root --mode=0755 /tmp/hadolint /usr/local/bin/hadolint
+  ```
+
 ### Docker
 
 - Install Docker Engine according to \

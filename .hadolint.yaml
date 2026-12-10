@@ -1,0 +1,5 @@
+ignored:
+  # Separate RUN layers are deliberate, for layer caching across testnets
+  - DL3059
+  # Non-numeric USER; only matters to Kubernetes
+  - DL3066

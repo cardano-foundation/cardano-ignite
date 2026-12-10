@@ -304,6 +304,18 @@ check: ## Check the syntax of all Dockerfiles, JSON, YAML and shell files and va
 	else \
 		echo "NOTE: shellcheck is not installed, skipping shell analysis"; \
 	fi; \
+	if command -v hadolint >/dev/null 2>&1; then \
+		for f in $$(git ls-files '*Dockerfile*'); do \
+			hadolint --failure-threshold error "$$f" >/dev/null 2>&1 || { \
+				echo "FAIL (hadolint): $$f"; \
+				hadolint --failure-threshold error "$$f" | grep -w error; \
+				failed=1; \
+			}; \
+		done; \
+	else \
+		echo "NOTE: hadolint is not installed, skipping Dockerfile analysis"; \
+	fi; \
+	scripts/check_testnets.sh || failed=1; \
 	if [ -n "$$failed" ]; then \
 		echo "Syntax check failed."; \
 		exit 1; \
