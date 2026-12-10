@@ -792,7 +792,7 @@ services:
     profiles: [build, core, mgmt]
 
   synth:
-    image: ${testnet}_db-synthesizer:latest
+    image: ${testnet}_db-synthesizer-prof${PROFILING:-0}-dbg${DEBUG_INFO:-0}:latest
     container_name: synth
     restart: no
     environment:
