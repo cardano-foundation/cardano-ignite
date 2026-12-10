@@ -22,7 +22,7 @@ Please install the dependencies below. All commands are compatible with Debian 1
 - Download `yq` archive
 
   ```
-  curl --proto '=https' --tlsv1.3 \
+  curl --proto '=https' --tlsv1.3 --fail \
       --location https://github.com/mikefarah/yq/releases/download/v4.54.3/yq_linux_amd64.tar.gz \
       --output /tmp/yq_linux_amd64.tar.gz
   ```
@@ -68,7 +68,9 @@ Please install the dependencies below. All commands are compatible with Debian 1
 - Download Docker GPG public key
 
   ```
-  sudo curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+  sudo curl --proto '=https' --tlsv1.3 --fail \
+      --location https://download.docker.com/linux/debian/gpg \
+      --output /etc/apt/keyrings/docker.asc
   ```
 
 - Ensure the Docker GPG public key is readable

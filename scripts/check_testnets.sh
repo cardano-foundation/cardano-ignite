@@ -81,7 +81,8 @@ check_cpu_limits() {
     done
 }
 
-# Without --fail an HTTP error page is saved as the download
+# Dockerfiles and CI workflows: without --fail an HTTP error page is saved as
+# the download
 check_curl_fail() {
     local f
     while read -r f; do
@@ -92,7 +93,7 @@ check_curl_fail() {
                 if (cmd !~ / (--fail|-[a-zA-Z]*f[a-zA-Z]*) /) print "FAIL (curl): " f ":" line ": curl without --fail"
             }
         ' "$f"
-    done < <(git ls-files '*Dockerfile*')
+    done < <(git ls-files '*Dockerfile*' '.github/workflows/*')
 }
 
 for f in "${compose_files[@]}"; do
