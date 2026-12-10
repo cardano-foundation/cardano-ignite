@@ -4,6 +4,7 @@ FROM ${BASE_IMAGE} AS build
 ARG BLOCKFROST_BACKEND_RYO="6.8.2"
 ARG CARDANO_CLI_VERSION="11.2.3.0"
 ARG NODEJS_MAJOR_VERSION="24"
+ARG YARN_VERSION="1.22.22"
 
 ENV TZ="UTC"
 RUN ln -snf /usr/share/zoneinfo/${TZ} /etc/localtime && \
@@ -33,7 +34,7 @@ RUN apt update && \
 RUN if [ -n "${http_proxy}" ] ; then npm config set proxy ${http_proxy} ; fi
 RUN if [ -n "${https_proxy}" ] ; then npm config set https-proxy ${https_proxy} ; fi
 
-RUN npm install --global yarn
+RUN npm install --global yarn@${YARN_VERSION}
 
 # blockfrost-backend-ryo
 
