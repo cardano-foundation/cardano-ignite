@@ -595,6 +595,20 @@ disable_shutdown_run() {
     CARDANO_NODE_RTS_OPTS="${kept[*]}"
 }
 
+# The genesis registers the pools of the build the db-synthesizer came from
+verify_pool_registered() {
+    local pool_id_file="${KEY_PATH}/pool_id.hex"
+    if [ ! -f "${pool_id_file}" ]; then
+        return 0
+    fi
+    if ! jq -e --arg id "$(cat "${pool_id_file}")" '.staking.pools | has($id)' "${SHELLEY_GENESIS_JSON}" >/dev/null; then
+        echo "Pool ${POOL_ID} of this image is not registered in the genesis of the db-synthesizer." >&2
+        echo "The images come from different builds: run make build with the same PROFILING and DEBUG_INFO as make up." >&2
+        sleep 60
+        exit 1
+    fi
+}
+
 # Run cardano-node as a child so that a stop signal can be passed on to it
 run_node() {
     "${cmd[@]}" &
@@ -628,14 +642,15 @@ main() {
 
         cp -r /opt/synth/db "${DATA_PATH}"
         cp /opt/synth/start_time.unix_epoch "${DATA_PATH}"
-
-        # Overwrite baked-in genesis with the synth copy so all node variants
-        # (e.g. A/B test) use a single authoritative source of truth.
-        if [ -d /opt/synth/pools ]; then
-            cp /opt/synth/pools/${POOL_ID}/configs/shelley-genesis.json "${SHELLEY_GENESIS_JSON}"
-            cp /opt/synth/pools/${POOL_ID}/configs/byron-genesis.json "${BYRON_GENESIS_JSON}"
-        fi
     fi
+
+    # Overwrite baked-in genesis with the synth copy so all node variants
+    # (e.g. A/B test) use a single authoritative source of truth.
+    if [ -d /opt/synth/pools ]; then
+        cp /opt/synth/pools/${POOL_ID}/configs/shelley-genesis.json "${SHELLEY_GENESIS_JSON}"
+        cp /opt/synth/pools/${POOL_ID}/configs/byron-genesis.json "${BYRON_GENESIS_JSON}"
+    fi
+    verify_pool_registered
 
     set_start_time
     if ( [ "${TYPE,,}" = "relay" ] && [ "${RELAY_ID,,}" -eq 1 ] ) || [ "${TYPE,,}" = "bprelay" ]; then
