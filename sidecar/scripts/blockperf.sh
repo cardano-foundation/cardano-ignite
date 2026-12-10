@@ -54,6 +54,7 @@ DB_SIDECAR_USERNAME="${DB_SIDECAR_USERNAME:-sidecar}"
 
 # Loki config
 LOKI_URL="${LOKI_URL:-http://loki.example:3100/loki/api/v1/query_range}"
+LOKI_LIMIT="${LOKI_LIMIT:-1000}"
 LOKI_QUERY='{container_name=~"p[0-9]+(bp|r[0-9])?|(c[0-9]+)"} | json | data_kind=~"(TraceAddBlockEvent\\.)?(AddedToCurrentChain|SwitchedToAFork)"'
 
 # Simple logger
@@ -88,50 +89,79 @@ psql -h "$DB_HOST" -U "$DB_SIDECAR_USERNAME" -d "$DB_SIDECAR_DATABASE" -c "
 # ----------------------------------------------------------------------
 # Main collection loop
 # ----------------------------------------------------------------------
+PREV_END=""
 while true; do
     log "Starting data extraction cycle..."
 
     # ------------------------------------------------------------------
-    # Time window (2 minutes back to now) in nanoseconds
+    # Time window in nanoseconds, up to now. It starts 60 s before the
+    # previous window's end, as lines can reach Loki late, so a slow cycle
+    # leaves no gap. The first window starts 2 minutes back.
     # ------------------------------------------------------------------
     END=$(date +%s)000000000
-    START=$(date -d '2 minutes ago' +%s)000000000
+    if [[ -n "$PREV_END" ]]; then
+        START=$(( PREV_END - 60000000000 ))
+    else
+        START=$(date -d '2 minutes ago' +%s)000000000
+    fi
 
     # ------------------------------------------------------------------
-    # Pull matching logs from Loki
+    # Pull matching logs from Loki. Loki returns at most LOKI_LIMIT lines
+    # per query and with many nodes one window can hold more, so page
+    # forward through it. A page starts at the previous page's last
+    # timestamp; the lines repeated there are dropped by ON CONFLICT below.
     # ------------------------------------------------------------------
     log "Querying Loki..."
     LOGS=$(mktemp)
-    curl -s -G \
-        "$LOKI_URL" \
-        --data-urlencode "query=$LOKI_QUERY" \
-        --data-urlencode "start=$START" \
-        --data-urlencode "end=$END" \
-        --data-urlencode "limit=1000" |
+    PAGE=$(mktemp)
+    page_start=$START
+    while true; do
+        curl -s -G \
+            "$LOKI_URL" \
+            --data-urlencode "query=$LOKI_QUERY" \
+            --data-urlencode "start=$page_start" \
+            --data-urlencode "end=$END" \
+            --data-urlencode "limit=$LOKI_LIMIT" \
+            --data-urlencode "direction=forward" > "$PAGE"
         jq -r '
-            .data.result[]?.values[]? | .[1] | fromjson as $log |
-            ($log.data.newSuffixSelectView // $log.data.newTipSelectView // {}) as $selectView |
-            ($log.data.newtip // "") as $newtip |
-            ($selectView.blockNo // $selectView.chainLength) as $blockNo |
-            ($selectView.slotNo // ($newtip | split("@")[1]? | tonumber?)) as $slotNo |
-            ($newtip | split("@")) as $tipParts |
-            ($tipParts[0] // null) as $hash |
-            select(
-                ($log.host != null) and
-                ($log.at != null) and
-                ($blockNo != null) and
-                ($slotNo != null) and
-                ($hash != null) and
-                ($hash != "")
-            ) |
-            [
-                $log.host,                   # short host name (e.g. p1r1)
-                $log.at,                     # timestamp string
-                ($blockNo | tostring),
-                $hash,
-                ($slotNo | tostring)
-            ] | @tsv
-        ' > "$LOGS"
+                .data.result[]?.values[]? | .[1] | fromjson as $log |
+                ($log.data.newSuffixSelectView // $log.data.newTipSelectView // {}) as $selectView |
+                ($log.data.newtip // "") as $newtip |
+                ($selectView.blockNo // $selectView.chainLength) as $blockNo |
+                ($selectView.slotNo // ($newtip | split("@")[1]? | tonumber?)) as $slotNo |
+                ($newtip | split("@")) as $tipParts |
+                ($tipParts[0] // null) as $hash |
+                select(
+                    ($log.host != null) and
+                    ($log.at != null) and
+                    ($blockNo != null) and
+                    ($slotNo != null) and
+                    ($hash != null) and
+                    ($hash != "")
+                ) |
+                [
+                    $log.host,                   # short host name (e.g. p1r1)
+                    $log.at,                     # timestamp string
+                    ($blockNo | tostring),
+                    $hash,
+                    ($slotNo | tostring)
+                ] | @tsv
+            ' "$PAGE" >> "$LOGS"
+
+        count=$(jq '[.data.result[]?.values[]?] | length' "$PAGE")
+        if (( count < LOKI_LIMIT )); then
+            break
+        fi
+        # Nanosecond timestamps all have 19 digits, so the string max is the latest
+        last=$(jq -r '[.data.result[]?.values[]?[0]] | max' "$PAGE")
+        if (( last > page_start )); then
+            page_start=$last
+        else
+            page_start=$(( page_start + 1 ))
+        fi
+        log "Page full ($count lines), continuing from $page_start"
+    done
+    rm -f "$PAGE"
 
     # ------------------------------------------------------------------
     # Process each CSV line and insert into PostgreSQL
@@ -205,6 +235,7 @@ while true; do
     # Clean up
     # ------------------------------------------------------------------
     rm -f "$LOGS"
+    PREV_END=$END
 
     log "Sleeping for 60 seconds..."
     sleep 60
