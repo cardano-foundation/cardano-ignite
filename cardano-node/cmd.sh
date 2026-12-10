@@ -426,8 +426,25 @@ config_topology() {
         client_config_topology_json
     fi
 
-    if [[ -n "${EXTRA_LOCALROOTS:-}" ]]; then
-        jq --arg hosts "${EXTRA_LOCALROOTS}" '
+    local extra_localroots="${EXTRA_LOCALROOTS//[[:space:]]/}"
+    local entry entries=()
+    IFS=',' read -ra entries <<< "${extra_localroots}"
+    extra_localroots=""
+    for entry in "${entries[@]}"; do
+        [ -n "${entry}" ] || continue
+        if ! [[ "${entry}" =~ ^[^:]+:[0-9]+$ ]]; then
+            echo "Invalid EXTRA_LOCALROOTS entry '${entry}', expected host:port" >&2
+            exit 1
+        fi
+        extra_localroots+="${entry},"
+    done
+    if [[ "${STATIC_LOCALROOTS}" == "true" && -z "${extra_localroots}" ]]; then
+        echo "STATIC_LOCALROOTS is true but EXTRA_LOCALROOTS lists no peers" >&2
+        exit 1
+    fi
+
+    if [[ -n "${extra_localroots}" ]]; then
+        jq --arg hosts "${extra_localroots}" '
           .localRoots += (
             $hosts |
             split(",") |
