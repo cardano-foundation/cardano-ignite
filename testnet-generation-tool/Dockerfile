@@ -6,10 +6,10 @@ ARG UV_VERSION="0.13.9"
 ARG TESTNET_GENERATION_TOOL_VERSION="0.3.0"
 # Must match the cardano-node binary version pinned in the
 # testnet-generation-tool release (libs/mainnet_env.py)
-ARG GENESIS_CARDANO_NODE_VERSION="10.2.1"
+ARG GENESIS_CARDANO_NODE_VERSION="11.1.3"
 # Release archive the pre-fetch below downloads. Override both together with the
 # tool version when a testnet needs a different genesis cardano-cli, e.g. Leios.
-ARG GENESIS_CARDANO_NODE_URL="https://github.com/IntersectMBO/cardano-node/releases/download/${GENESIS_CARDANO_NODE_VERSION}/cardano-node-${GENESIS_CARDANO_NODE_VERSION}-linux.tar.gz"
+ARG GENESIS_CARDANO_NODE_URL="https://github.com/IntersectMBO/cardano-node/releases/download/${GENESIS_CARDANO_NODE_VERSION}/cardano-node-${GENESIS_CARDANO_NODE_VERSION}-linux-amd64.tar.gz"
 ARG GENESIS_CARDANO_NODE_SHA256_URL="https://github.com/IntersectMBO/cardano-node/releases/download/${GENESIS_CARDANO_NODE_VERSION}/cardano-node-${GENESIS_CARDANO_NODE_VERSION}-sha256sums.txt"
 
 ENV TZ="UTC"
