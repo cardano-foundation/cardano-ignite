@@ -44,7 +44,11 @@ RUN strip --strip-unneeded /usr/local/bin/db-server
 
 # rustup
 
-RUN curl --proto '=https' --tlsv1.3 -sSf https://sh.rustup.rs | sh -s -- -y
+RUN curl --proto '=https' --tlsv1.3 --fail --silent --show-error \
+        --location https://sh.rustup.rs \
+        --output /tmp/rustup-init.sh && \
+    sh /tmp/rustup-init.sh -y && \
+    rm -f /tmp/rustup-init.sh
 
 RUN ln -snf /root/.cargo/bin/cargo /usr/local/bin/cargo && \
     ln -snf /root/.cargo/bin/rustc /usr/local/bin/rustc
