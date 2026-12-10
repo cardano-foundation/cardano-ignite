@@ -12,6 +12,8 @@ NETWORK_ID="--testnet-magic 42"
 WORK_DIR="${WORK_DIR:-/tmp/canary_tx}"
 POOL_ID="${POOL_ID:-}"
 TTL="${TTL:-260}"
+# Kept with the node data so the numbering continues after a restart
+SEQ_FILE="${SEQ_FILE:-/opt/cardano-node/data/canary_seq}"
 
 debug_to_console() {
     local message=${1}
@@ -51,7 +53,8 @@ wait_for_socket() {
 }
 
 get_sync_progress() {
-    SYNC_PROGRESS=$(cardano-cli query tip $(echo ${NETWORK_ID}) | jq -r '.syncProgress')
+    # The node may not answer yet
+    SYNC_PROGRESS=$(cardano-cli query tip $(echo ${NETWORK_ID}) 2>/dev/null | jq -r '.syncProgress') || SYNC_PROGRESS=""
 
     debug_to_console "  .syncProgress: ${SYNC_PROGRESS}%"
 }
@@ -68,7 +71,11 @@ wait_for_sync() {
 }
 
 get_cardano_era() {
-    ERA=$(cardano-cli query tip $(echo ${NETWORK_ID}) | jq -r '.era')
+    ERA=""
+    while [ -z "${ERA}" ] || [ "${ERA}" = "null" ]; do
+        ERA=$(cardano-cli query tip $(echo ${NETWORK_ID}) 2>/dev/null | jq -r '.era') || ERA=""
+        [ -n "${ERA}" ] && [ "${ERA}" != "null" ] || sleep 5
+    done
 }
 
 get_payment_address() {
@@ -212,6 +219,20 @@ sleep_random_time() {
     sleep ${total_sleep}
 }
 
+send_canary_transaction() {
+    get_payment_address_balance
+
+    get_protocol_params
+    wait_for_payment_address_funds
+
+    build_metadata
+    build_canary_transaction
+    sign_canary_transaction
+    wait_canary_transaction
+    submit_canary_transaction
+    print_success
+}
+
 # Establish run order
 main() {
     create_work_dir
@@ -226,6 +247,9 @@ main() {
     sleep 120
 
     CURRENT_SEQ=0
+    if [ -f "${SEQ_FILE}" ]; then
+        CURRENT_SEQ=$(cat "${SEQ_FILE}")
+    fi
 
     POOLS=$(ls /opt/cardano-node/pools | sort -n | tail -1)
 
@@ -238,23 +262,19 @@ main() {
     sleep "${start_sleep}"
 
     while true; do
-        get_payment_address_balance
-
-        get_protocol_params
-        wait_for_payment_address_funds
-
-        build_metadata
-        build_canary_transaction
-        sign_canary_transaction
-        wait_canary_transaction
-        if ! submit_canary_transaction; then
-            debug_to_console "Warning: Failed to submit transaction. Continuing to next cycle..."
-        else
-            print_success
+        # A failed step ends only this cycle, e.g. while the node restarts
+        set +o errexit
+        (
+            set -o errexit
+            send_canary_transaction
+        )
+        cycle_status=$?
+        set -o errexit
+        if [ "${cycle_status}" -ne 0 ]; then
+            debug_to_console "Warning: Canary cycle failed. Continuing to next cycle..."
         fi
-	CURRENT_SEQ=$((CURRENT_SEQ + 1))
-
-        print_success
+        CURRENT_SEQ=$((CURRENT_SEQ + 1))
+        echo "${CURRENT_SEQ}" > "${SEQ_FILE}" || true
 
         sleep_random_time
     done

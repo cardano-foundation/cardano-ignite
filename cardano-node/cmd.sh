@@ -653,6 +653,8 @@ main() {
     verify_pool_registered
 
     set_start_time
+    # A socket left by an earlier run would let the helpers start too early
+    rm -f "${SOCKET_PATH}"
     if ( [ "${TYPE,,}" = "relay" ] && [ "${RELAY_ID,,}" -eq 1 ] ) || [ "${TYPE,,}" = "bprelay" ]; then
         canary_tx &
     fi
