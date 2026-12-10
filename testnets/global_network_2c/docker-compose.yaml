@@ -160,6 +160,7 @@ x-dbsync_cpu: &dbsync_cpu
   cpus: "${DBSYNC_CPUS:-1.0}"
   cpuset: "${MGMT_CPUSET:-0-1}"
 
+# Clients list the CPU anchor first: in a merge list the earlier map wins.
 x-client_cpu: &client_cpu
   cpus: "${CLIENT_CPUS:-0.50}"
   cpuset: "${MGMT_CPUSET:-0-1}"
@@ -639,7 +640,7 @@ services:
     profiles: [build, core, mgmt]
 
   c1:
-    <<: [*base_eu, *cardano_node, *client_cpu]
+    <<: [*client_cpu, *base_eu, *cardano_node]
     container_name: c1
     hostname: c1.example
     volumes:
@@ -657,7 +658,7 @@ services:
     profiles: [build, core, eu]
 
   c2:
-    <<: [*base_na, *cardano_node, *txg_cpu]
+    <<: [*txg_cpu, *base_na, *cardano_node]
     container_name: c2
     hostname: c2.example
     volumes:
