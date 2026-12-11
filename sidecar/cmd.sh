@@ -109,6 +109,17 @@ EOF
     process_exporter -config.path /tmp/process_exporter.yml
 }
 
+# Run a collector or exporter and restart it when it exits
+supervise() {
+    local status
+    while true; do
+        status=0
+        "$@" >/dev/null 2>&1 || status=$?
+        echo "* '$1' exited with status ${status}, restarting in 10 seconds..."
+        sleep 10
+    done
+}
+
 # Establish run order
 main() {
     verify_environment_variables
@@ -122,11 +133,11 @@ main() {
     config_database_user ${DB_YACI_USERNAME} ${DB_YACI_PASSWORD} ${DB_YACI_DATABASE}
     config_pgpass
     create_tables
-    start_process_exporter &
-    /opt/scripts/grafana_graph_nodes.sh >/dev/null 2>&1 &
-    /opt/scripts/grafana_consensus.sh >/dev/null 2>&1 &
-    /opt/scripts/blockperf.sh >/dev/null 2>&1 &
-    /opt/scripts/pots.sh >/dev/null 2>&1
+    supervise start_process_exporter &
+    supervise /opt/scripts/grafana_graph_nodes.sh &
+    supervise /opt/scripts/grafana_consensus.sh &
+    supervise /opt/scripts/blockperf.sh &
+    supervise /opt/scripts/pots.sh
 }
 
 main
