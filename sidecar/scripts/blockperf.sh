@@ -95,27 +95,22 @@ psql -h "$DB_HOST" -U "$DB_SIDECAR_USERNAME" -d "$DB_SIDECAR_DATABASE" -c "
     );
 " >/dev/null
 
+LOGS=$(mktemp)
+PAGE=$(mktemp)
+trap 'rm -f "$LOGS" "$PAGE"' EXIT
+
 # Regions of the hosts resolved so far
 declare -A REGIONS=()
 
 # ----------------------------------------------------------------------
-# Main collection loop
+# Collect the block adoptions of one time window (nanoseconds).
+# Fails when Loki or the database cannot be used.
 # ----------------------------------------------------------------------
-PREV_END=""
-while true; do
-    log "Starting data extraction cycle..."
-
-    # ------------------------------------------------------------------
-    # Time window in nanoseconds, up to now. It starts 60 s before the
-    # previous window's end, as lines can reach Loki late, so a slow cycle
-    # leaves no gap. The first window starts 2 minutes back.
-    # ------------------------------------------------------------------
-    END=$(date +%s)000000000
-    if [[ -n "$PREV_END" ]]; then
-        START=$(( PREV_END - 60000000000 ))
-    else
-        START=$(date -d '2 minutes ago' +%s)000000000
-    fi
+collect_window() {
+    local start=$1
+    local end=$2
+    local page_start count last line host timestamp blockNo hash slotNo
+    local ip region added_time_float forged_time delay_float status error
 
     # ------------------------------------------------------------------
     # Pull matching logs from Loki. Loki returns at most LOKI_LIMIT lines
@@ -124,17 +119,16 @@ while true; do
     # timestamp; the lines repeated there are dropped by ON CONFLICT below.
     # ------------------------------------------------------------------
     log "Querying Loki..."
-    LOGS=$(mktemp)
-    PAGE=$(mktemp)
-    page_start=$START
+    : > "$LOGS"
+    page_start=$start
     while true; do
-        curl -s -G \
+        curl -s --fail --connect-timeout 5 --max-time 60 -G \
             "$LOKI_URL" \
             --data-urlencode "query=$LOKI_QUERY" \
             --data-urlencode "start=$page_start" \
-            --data-urlencode "end=$END" \
+            --data-urlencode "end=$end" \
             --data-urlencode "limit=$LOKI_LIMIT" \
-            --data-urlencode "direction=forward" > "$PAGE"
+            --data-urlencode "direction=forward" > "$PAGE" || return 1
         # A line that does not have the expected shape is skipped
         jq -r '
                 .data.result[]?.values[]? | try (
@@ -161,14 +155,14 @@ while true; do
                         ($slotNo | tostring)
                     ] | @tsv
                 ) catch empty
-            ' "$PAGE" >> "$LOGS"
+            ' "$PAGE" >> "$LOGS" || return 1
 
-        count=$(jq '[.data.result[]?.values[]?] | length' "$PAGE")
+        count=$(jq '[.data.result[]?.values[]?] | length' "$PAGE") || return 1
         if (( count < LOKI_LIMIT )); then
             break
         fi
         # Nanosecond timestamps all have 19 digits, so the string max is the latest
-        last=$(jq -r '[.data.result[]?.values[]?[0]] | max' "$PAGE")
+        last=$(jq -r '[.data.result[]?.values[]?[0]] | max' "$PAGE") || return 1
         if (( last > page_start )); then
             page_start=$last
         else
@@ -176,7 +170,6 @@ while true; do
         fi
         log "Page full ($count lines), continuing from $page_start"
     done
-    rm -f "$PAGE"
 
     # ------------------------------------------------------------------
     # Process each CSV line and insert into PostgreSQL
@@ -237,15 +230,32 @@ while true; do
             log "WARN: Skipping rejected block adoption row ($error): $line"
         elif (( status != 0 )); then
             log "WARN: Insert failed: $error"
-            exit 1
+            return 1
         fi
     done < "$LOGS"
+}
+
+# ----------------------------------------------------------------------
+# Main collection loop
+# ----------------------------------------------------------------------
+# The first window starts 2 minutes back
+PREV_END=$(date -d '1 minute ago' +%s)000000000
+while true; do
+    log "Starting data extraction cycle..."
 
     # ------------------------------------------------------------------
-    # Clean up
+    # Time window in nanoseconds, up to now. It starts 60 s before the
+    # previous window's end, as lines can reach Loki late, so a slow cycle
+    # leaves no gap. A failed window is collected again in the next cycle.
     # ------------------------------------------------------------------
-    rm -f "$LOGS"
-    PREV_END=$END
+    END=$(date +%s)000000000
+    START=$(( PREV_END - 60000000000 ))
+
+    if collect_window "$START" "$END"; then
+        PREV_END=$END
+    else
+        log "WARN: Collection failed, retrying this window in the next cycle"
+    fi
 
     log "Sleeping for 60 seconds..."
     sleep 60
