@@ -19,7 +19,7 @@ verify_environment_variables() {
 }
 
 validate_block_hash() {
-    temp_dir=$(mktemp -d)
+    rm -f "${temp_dir}"/hash_*
     pids=()
 
     # Fetch hashes in parallel
@@ -75,6 +75,8 @@ validate_block_hash() {
 # Establish run order
 main() {
     verify_environment_variables
+    temp_dir=$(mktemp -d)
+    trap 'rm -rf "${temp_dir}"' EXIT
     while true; do
         status=1
 
