@@ -58,9 +58,9 @@ config_database_user() {
     local PASSWORD="$2"
     local DATABASE="$3"
 
-    if [ $(psql ${DB_OPTIONS} --no-align --tuples-only --command="SELECT COUNT(*) FROM pg_roles WHERE rolname = '${USER_NAME}';") -ne 1 ]; then
-        psql ${DB_OPTIONS} --command="CREATE USER ${USERNAME} WITH PASSWORD '${PASSWORD}';"
-        psql ${DB_OPTIONS} --command="ALTER ROLE ${USERNAME} WITH SUPERUSER;"
+    if [ $(psql ${DB_OPTIONS} --no-align --tuples-only --command="SELECT COUNT(*) FROM pg_roles WHERE rolname = '${USERNAME}';") -ne 1 ]; then
+        # One statement, so the role never exists without superuser
+        psql ${DB_OPTIONS} --command="CREATE ROLE ${USERNAME} WITH LOGIN SUPERUSER PASSWORD '${PASSWORD}';"
         psql ${DB_OPTIONS} --command="GRANT ALL PRIVILEGES ON DATABASE ${DATABASE} TO ${USERNAME};"
     fi
 }
@@ -109,10 +109,21 @@ EOF
     process_exporter -config.path /tmp/process_exporter.yml
 }
 
+# Run a collector or exporter and restart it when it exits
+supervise() {
+    local status
+    while true; do
+        status=0
+        "$@" >/dev/null 2>&1 || status=$?
+        echo "* '$1' exited with status ${status}, restarting in 10 seconds..."
+        sleep 10
+    done
+}
+
 # Establish run order
 main() {
     verify_environment_variables
-    if [[ "${TOPOLOGY}" == "fancy" ]]; then
+    if [[ "${TOPOLOGY,,}" == "fancy" ]]; then
         add_routes
     fi
     wait_for_postgresql
@@ -122,11 +133,11 @@ main() {
     config_database_user ${DB_YACI_USERNAME} ${DB_YACI_PASSWORD} ${DB_YACI_DATABASE}
     config_pgpass
     create_tables
-    start_process_exporter &
-    /opt/scripts/grafana_graph_nodes.sh >/dev/null 2>&1 &
-    /opt/scripts/grafana_consensus.sh >/dev/null 2>&1 &
-    /opt/scripts/blockperf.sh >/dev/null 2>&1 &
-    /opt/scripts/pots.sh >/dev/null 2>&1
+    supervise start_process_exporter &
+    supervise /opt/scripts/grafana_graph_nodes.sh &
+    supervise /opt/scripts/grafana_consensus.sh &
+    supervise /opt/scripts/blockperf.sh &
+    supervise /opt/scripts/pots.sh
 }
 
 main

@@ -9,6 +9,7 @@ PATH="/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"
 # Environment variables
 POOLS="${POOLS:-}"
 PORT="${PORT:-3001}"
+PING_TIMEOUT="${PING_TIMEOUT:-10}"
 
 verify_environment_variables() {
     if [ -z "${POOLS}" ]; then
@@ -18,85 +19,94 @@ verify_environment_variables() {
     fi
 }
 
+pool_host() {
+    if [ "${TOPOLOGY,,}" = "fancy" ]; then
+        echo "p${1}bp.example"
+    else
+        echo "p${1}.example"
+    fi
+}
+
+# Query the tip of every pool. Sets state and message.
 validate_block_hash() {
-    temp_dir=$(mktemp -d)
-    pids=()
+    local i hash block slot hashes
+    local pids=() failed=() entries=()
+
+    rm -f "${temp_dir}"/hash_*
 
     # Fetch hashes in parallel
     for i in $(seq 1 "${POOLS}"); do
         (
-            if [ "${TOPOLOGY,,}" = "fancy" ]; then
-                cardano-cli ping -j --network-magic 42 --mode tip --quiet -c1 "p${i}bp.example:${PORT}" | jq -r '.hash + " " + (.blockNo|tostring) + " " + (.slotNo|tostring)' >"$temp_dir/hash_${i}"
-            else
-                cardano-cli ping -j --network-magic 42 --mode tip --quiet -c1 "p${i}.example:${PORT}" | jq -r '.hash + " " + (.blockNo|tostring) + " " + (.slotNo|tostring)' >"$temp_dir/hash_${i}"
-            fi
+            timeout "${PING_TIMEOUT}" cardano-cli ping -j --network-magic 42 --mode tip --quiet -c1 "$(pool_host "${i}"):${PORT}" |
+                jq -er 'select(.hash != null and .blockNo != null and .slotNo != null) | "\(.hash) \(.blockNo) \(.slotNo)"' >"${temp_dir}/hash_${i}"
         ) &
         pids+=($!)
     done
 
-    # Wait for all processes and handle errors
-    for (( i=0; i < ${#pids[@]}; i++ )); do
-        pid=${pids[$i]}
-        if ! wait "$pid"; then
-            j=$(( i + 1 ))
-            if [ "${TOPOLOGY,,}" = "fancy" ]; then
-                echo "Error: Host p${j}bp.example failed" >&2
-            else
-                echo "Error: Host p${j}.example failed" >&2
-            fi
-            status=2
+    # Wait for all processes
+    for i in $(seq 1 "${POOLS}"); do
+        if ! wait "${pids[$((i - 1))]}"; then
+            failed+=("${i}")
         fi
     done
 
-    # Analyze results
-    hash_files=("$temp_dir"/hash_*)
-    hash_count=$(cut -d' ' -f1 "${hash_files[@]}" | sort | uniq | wc -l)
-
-    if [ "${status}" -eq 2 ]; then
-        status=1
-    elif [ "$hash_count" -eq 1 ]; then
-        # All hashes match
-        common_line=$(head -n1 "${hash_files[0]}")
-        read -r hash block slot <<< "$common_line"
-        message="[{\"status\":\"synced\",\"hash\":\"${hash}\",\"block\":\"${block}\",\"slot\":\"${slot}\"}]"
-        status=0
-    else
-        # Hash mismatch detected
-        for file in "${hash_files[@]}"; do
-            pool_id=$(basename "$file" | sed 's/hash_//')
-            read -r hash block slot <<< "$(cat "$file")"
-            message="[{\"status\":\"diverged\",\"hash\":\"${hash}\",\"block\":\"${block}\",\"slot\":\"${slot}\",\"pool_id\":\"${pool_id}\"}]"
-            echo "${message}"
+    if [ "${#failed[@]}" -gt 0 ]; then
+        state="unreachable"
+        for i in "${failed[@]}"; do
+            entries+=("{\"status\":\"unreachable\",\"pool_id\":\"${i}\"}")
         done
-        status=1
+    else
+        for i in $(seq 1 "${POOLS}"); do
+            read -r hash block slot <"${temp_dir}/hash_${i}"
+            entries+=("{\"status\":\"diverged\",\"hash\":\"${hash}\",\"block\":\"${block}\",\"slot\":\"${slot}\",\"pool_id\":\"${i}\"}")
+        done
+        hashes=$(cut -d' ' -f1 "${temp_dir}"/hash_* | sort -u)
+
+        # The pools must agree on a tip that none had in the first complete sample
+        if [ -z "${first_hashes}" ]; then
+            first_hashes="${hashes}"
+        fi
+
+        if [ "$(wc -l <<<"${hashes}")" -ne 1 ]; then
+            state="diverged"
+        elif grep -qxF "${hash}" <<<"${first_hashes}"; then
+            state="stalled"
+            entries=("{\"status\":\"stalled\",\"hash\":\"${hash}\",\"block\":\"${block}\",\"slot\":\"${slot}\"}")
+        else
+            state="synced"
+            entries=("{\"status\":\"synced\",\"hash\":\"${hash}\",\"block\":\"${block}\",\"slot\":\"${slot}\"}")
+        fi
     fi
+
+    message="[$(IFS=,; echo "${entries[*]}")]"
 }
 
 # Establish run order
 main() {
+    local attempt=0 sampled
+
     verify_environment_variables
-    while true; do
-        status=1
+    temp_dir=$(mktemp -d)
+    trap 'rm -rf "${temp_dir}"' EXIT
+    first_hashes=""
 
-        for i in {1..100}; do
-            validate_block_hash
-            if [ "${status}" -eq 0 ]; then
-                break
-            else
-                sleep 2
-            fi
-        done
-
-        if [ "${status}" -eq 0 ]; then
+    # 100 attempts for every pool to answer, then 100 more for a new tip
+    while [ "${attempt}" -lt 100 ]; do
+        attempt=$((attempt + 1))
+        sampled="${first_hashes}"
+        validate_block_hash
+        if [ "${state}" = "synced" ]; then
             echo "${message}"
             exit 0
-        else
-            echo "[{\"status\":\"diverged\"}]"
-            exit 1
         fi
-
-        sleep 300
+        if [ -z "${sampled}" ] && [ -n "${first_hashes}" ]; then
+            attempt=0
+        fi
+        sleep 2
     done
+
+    echo "${message}"
+    exit 1
 }
 
 main

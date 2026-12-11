@@ -8,8 +8,8 @@ PATH="/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"
 
 # Configuration
 PROMETHEUS_URL="http://prometheus.example:9090/api/v1/query"
-PROMETHEUS_QUERY_MAIN="cardano_node_metrics_inboundGovernor_hot{job=\"cardano-node\"}"
-PROMETHEUS_QUERY_SECONDARY="rate(cardano_node_metrics_served_block_latest_count_int[1h])/rate(cardano_node_metrics_blockNum_int[1h])*100"
+PROMETHEUS_QUERY_MAIN="cardano_node_metrics_inboundGovernor_hot_int{job=\"cardano-node\"}"
+PROMETHEUS_QUERY_SECONDARY="rate(cardano_node_metrics_served_block_counter[1h])/rate(cardano_node_metrics_blockNum_int[1h])*100"
 DB_SIDECAR_DATABASE="${DB_SIDECAR_DATABASE:-sidecar}"
 DB_SIDECAR_USERNAME="${DB_SIDECAR_USERNAME:-sidecar}"
 DB_HOST="${DB_HOST:-db.example}"
@@ -61,8 +61,8 @@ while true; do
     # 1. Fetch both metrics from Prometheus. Guarded so that a Prometheus
     # restart mid-run does not kill the script via errexit; the status
     # validation below handles the empty response.
-    response_main=$(curl -s -G --data-urlencode "query=$PROMETHEUS_QUERY_MAIN" "$PROMETHEUS_URL" || true)
-    response_secondary=$(curl -s -G --data-urlencode "query=$PROMETHEUS_QUERY_SECONDARY" "$PROMETHEUS_URL" || true)
+    response_main=$(curl -s --connect-timeout 5 --max-time 30 -G --data-urlencode "query=$PROMETHEUS_QUERY_MAIN" "$PROMETHEUS_URL" || true)
+    response_secondary=$(curl -s --connect-timeout 5 --max-time 30 -G --data-urlencode "query=$PROMETHEUS_QUERY_SECONDARY" "$PROMETHEUS_URL" || true)
 
     # 2. Validate both responses
     if [[ $(echo "$response_main" | jq -r '.status') != "success" ]]; then
@@ -80,8 +80,8 @@ while true; do
     fi
 
     # 3. Initialize associative arrays
-    declare -A mainstats
-    declare -A secondarystats
+    declare -A mainstats=()
+    declare -A secondarystats=()
 
     # 4. Parse both responses
     echo "Parsing mainstat response..."
@@ -100,7 +100,7 @@ while true; do
             secondary_val=0
         fi
 
-        # Extract node_id from instance (e.g., p1r1.example:12798 → p1r1)
+        # Extract node_id from instance (e.g., p1r1.example:12798 -> p1r1)
         node_id=$(echo "$instance" | awk -F: '{split($1, a, "."); print a[1]}')
 
         if [[ -z "$node_id" ]]; then
