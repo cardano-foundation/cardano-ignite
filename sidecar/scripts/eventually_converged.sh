@@ -9,6 +9,7 @@ PATH="/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"
 # Environment variables
 POOLS="${POOLS:-}"
 PORT="${PORT:-3001}"
+PING_TIMEOUT="${PING_TIMEOUT:-10}"
 
 verify_environment_variables() {
     if [ -z "${POOLS}" ]; then
@@ -36,7 +37,7 @@ validate_block_hash() {
     # Fetch hashes in parallel
     for i in $(seq 1 "${POOLS}"); do
         (
-            cardano-cli ping -j --network-magic 42 --mode tip --quiet -c1 "$(pool_host "${i}"):${PORT}" |
+            timeout "${PING_TIMEOUT}" cardano-cli ping -j --network-magic 42 --mode tip --quiet -c1 "$(pool_host "${i}"):${PORT}" |
                 jq -er 'select(.hash != null and .blockNo != null and .slotNo != null) | "\(.hash) \(.blockNo) \(.slotNo)"' >"${temp_dir}/hash_${i}"
         ) &
         pids+=($!)

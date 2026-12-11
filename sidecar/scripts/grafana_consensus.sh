@@ -11,6 +11,7 @@ DB_SIDECAR_DATABASE="${DB_SIDECAR_DATABASE:-sidecar}"
 DB_SIDECAR_USERNAME="${DB_SIDECAR_USERNAME:-sidecar}"
 POOLS="${POOLS:-}"
 PORT="${PORT:-3001}"
+PING_TIMEOUT="${PING_TIMEOUT:-10}"
 PSQL_CMD="/usr/bin/psql --host ${DB_HOST} --dbname ${DB_SIDECAR_DATABASE} --user ${DB_SIDECAR_USERNAME}"
 TOPOLOGY="${TOPOLOGY:-simple}"
 
@@ -52,7 +53,7 @@ query_node_tips() {
                 host="p${i}.example"
             fi
 
-            if output=$(cardano-cli ping -j --network-magic 42 --mode tip --quiet -c1 "${host}:${PORT}") &&
+            if output=$(timeout "${PING_TIMEOUT}" cardano-cli ping -j --network-magic 42 --mode tip --quiet -c1 "${host}:${PORT}") &&
                 tip_data=$(echo "$output" | jq -r '.hash + " " + (.blockNo|tostring) + " " + (.slotNo|tostring)' 2>/dev/null); then
                 echo "${tip_data}" > "${temp_dir}/pool_${i}"
             else
