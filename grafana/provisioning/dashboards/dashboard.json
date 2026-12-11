@@ -4748,6 +4748,781 @@
         "x": 0,
         "y": 82
       },
+      "id": 204,
+      "options": {
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        },
+        "content": "<h1></h1>\n<h3 style=\"text-align: left\">Egress Scheduler</h3>",
+        "mode": "html"
+      },
+      "pluginVersion": "12.1.0",
+      "title": "",
+      "transparent": true,
+      "type": "text"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus_uid"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "bps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 84
+      },
+      "id": 205,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none",
+          "hideZeros": false
+        }
+      },
+      "pluginVersion": "12.1.0",
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "rate(cardano_node_metrics_egress_scheduled_bytes_int[5m]) * 8",
+          "legendFormat": "{{instance}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Scheduled Egress",
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\..*\\:.*",
+            "renamePattern": "$1"
+          }
+        }
+      ],
+      "type": "timeseries",
+      "description": "Bytes served to peers through the ranked egress queue (responder side), per node. The budget caps this at EgressBudgetMbps."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus_uid"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "bps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 84
+      },
+      "id": 206,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none",
+          "hideZeros": false
+        }
+      },
+      "pluginVersion": "12.1.0",
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "rate(cardano_node_metrics_egress_slice_bytes_int[5m]) * 8",
+          "legendFormat": "{{instance}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Tx-Submission Slice",
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\..*\\:.*",
+            "renamePattern": "$1"
+          }
+        }
+      ],
+      "type": "timeseries",
+      "description": "Bytes sent on the reserved tx-submission slice, per node: the slice is 15% of the budget, borrowing idle budget when the queue is empty."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus_uid"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "bps"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "local roots"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "partners"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d95926"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pool relays"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#7a57c4"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "strangers"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#199e70"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rest"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#b0366b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unranked"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c98500"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 84
+      },
+      "id": 207,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "12.1.0",
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "sum(rate(cardano_node_metrics_egress_tier_localRoot_bytes_int[5m])) * 8",
+          "legendFormat": "local roots",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "editorMode": "code",
+          "expr": "sum(rate(cardano_node_metrics_egress_tier_partner_bytes_int[5m])) * 8",
+          "legendFormat": "partners",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "editorMode": "code",
+          "expr": "sum(rate(cardano_node_metrics_egress_tier_pool_bytes_int[5m])) * 8",
+          "legendFormat": "pool relays",
+          "range": true,
+          "refId": "C"
+        },
+        {
+          "editorMode": "code",
+          "expr": "sum(rate(cardano_node_metrics_egress_tier_stranger_bytes_int[5m])) * 8",
+          "legendFormat": "strangers",
+          "range": true,
+          "refId": "D"
+        },
+        {
+          "editorMode": "code",
+          "expr": "sum(rate(cardano_node_metrics_egress_tier_rest_bytes_int[5m])) * 8",
+          "legendFormat": "rest",
+          "range": true,
+          "refId": "E"
+        },
+        {
+          "editorMode": "code",
+          "expr": "sum(rate(cardano_node_metrics_egress_tier_unranked_bytes_int[5m])) * 8",
+          "legendFormat": "unranked",
+          "range": true,
+          "refId": "F"
+        }
+      ],
+      "title": "Queued Grants by Tier",
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\..*\\:.*",
+            "renamePattern": "$1"
+          }
+        }
+      ],
+      "type": "timeseries",
+      "description": "Bytes per second granted through the ranked queue, by tier: local roots, partners, big-ledger pool relays with credit, strangers with credit, peers at zero credit, and bearers not yet ranked. The fast path is not ranked and counts nowhere."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus_uid"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 91
+      },
+      "id": 208,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none",
+          "hideZeros": false
+        }
+      },
+      "pluginVersion": "12.1.0",
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "rate(cardano_node_metrics_egress_budget_busyTime_real[5m])",
+          "legendFormat": "{{instance}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Budget Busy Fraction",
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\..*\\:.*",
+            "renamePattern": "$1"
+          }
+        }
+      ],
+      "type": "timeseries",
+      "description": "Share of time with at least one bearer queued on the egress budget: the budget binding, per node."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus_uid"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 91
+      },
+      "id": 209,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none",
+          "hideZeros": false
+        }
+      },
+      "pluginVersion": "12.1.0",
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "rate(cardano_node_metrics_egress_budget_contendedTime_real[5m])",
+          "legendFormat": "{{instance}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Strict Priority Deciding",
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\..*\\:.*",
+            "renamePattern": "$1"
+          }
+        }
+      ],
+      "type": "timeseries",
+      "description": "Share of time with two or more bearers queued, when the tier order decides who is served next, per node."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus_uid"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "cpm"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 91
+      },
+      "id": 210,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none",
+          "hideZeros": false
+        }
+      },
+      "pluginVersion": "12.1.0",
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "rate(cardano_node_metrics_egress_budget_bursts_int[5m]) * 60",
+          "legendFormat": "{{instance}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Egress Bursts",
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\..*\\:.*",
+            "renamePattern": "$1"
+          }
+        }
+      ],
+      "type": "timeseries",
+      "description": "Busy periods of the egress budget started per minute (a burst runs from the first bearer queued until none is), per node."
+    },
+    {
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 2,
+        "w": 24,
+        "x": 0,
+        "y": 98
+      },
       "id": 89,
       "options": {
         "code": {
@@ -4829,7 +5604,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 84
+        "y": 100
       },
       "id": 90,
       "options": {
@@ -4946,7 +5721,7 @@
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 84
+        "y": 100
       },
       "id": 41,
       "options": {
@@ -5051,7 +5826,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 84
+        "y": 100
       },
       "id": 43,
       "options": {
@@ -5156,7 +5931,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 91
+        "y": 107
       },
       "id": 119,
       "options": {
@@ -5263,7 +6038,7 @@
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 91
+        "y": 107
       },
       "id": 120,
       "options": {
@@ -5311,7 +6086,7 @@
         "h": 2,
         "w": 24,
         "x": 0,
-        "y": 123
+        "y": 139
       },
       "id": 91,
       "options": {
@@ -5393,7 +6168,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 125
+        "y": 141
       },
       "id": 67,
       "options": {
@@ -5497,7 +6272,7 @@
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 125
+        "y": 141
       },
       "id": 31,
       "options": {
@@ -5602,7 +6377,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 125
+        "y": 141
       },
       "id": 40,
       "options": {
@@ -5707,7 +6482,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 132
+        "y": 148
       },
       "id": 39,
       "options": {
@@ -5811,7 +6586,7 @@
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 132
+        "y": 148
       },
       "id": 103,
       "options": {
@@ -5914,7 +6689,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 132
+        "y": 148
       },
       "id": 102,
       "options": {
@@ -6017,7 +6792,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 139
+        "y": 155
       },
       "id": 104,
       "options": {
@@ -6078,7 +6853,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 146
+        "y": 162
       },
       "id": 99,
       "panels": [
@@ -6122,7 +6897,7 @@
             "h": 2,
             "w": 24,
             "x": 0,
-            "y": 187
+            "y": 203
           },
           "id": 98,
           "options": {
@@ -6259,7 +7034,7 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 189
+            "y": 205
           },
           "id": 97,
           "options": {
@@ -6395,7 +7170,7 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 189
+            "y": 205
           },
           "id": 96,
           "options": {
@@ -6514,7 +7289,7 @@
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 141
+        "y": 157
       },
       "id": 200,
       "options": {
@@ -6619,7 +7394,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 141
+        "y": 157
       },
       "id": 201,
       "options": {
@@ -6726,7 +7501,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 93
+        "y": 109
       },
       "id": 202,
       "options": {
@@ -6831,7 +7606,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 100
+        "y": 116
       },
       "id": 109,
       "options": {
@@ -6935,7 +7710,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 100
+        "y": 116
       },
       "id": 115,
       "options": {
@@ -7039,7 +7814,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 100
+        "y": 116
       },
       "id": 116,
       "options": {
@@ -7143,7 +7918,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 108
+        "y": 124
       },
       "id": 110,
       "options": {
@@ -7247,7 +8022,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 108
+        "y": 124
       },
       "id": 111,
       "options": {
@@ -7351,7 +8126,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 108
+        "y": 124
       },
       "id": 113,
       "options": {
@@ -7455,7 +8230,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 116
+        "y": 132
       },
       "id": 114,
       "options": {
@@ -7559,7 +8334,7 @@
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 116
+        "y": 132
       },
       "id": 117,
       "options": {
@@ -7663,7 +8438,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 116
+        "y": 132
       },
       "id": 118,
       "options": {

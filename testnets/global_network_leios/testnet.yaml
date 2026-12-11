@@ -44,6 +44,11 @@ maxEndorserBlockReferencesSize: 100000
 # ExperimentalHardForksEnabled MUST be true for the node to parse DijkstraGenesisFile /
 # TestDijkstraHardForkAtEpoch (POM.hs:386).
 ExperimentalHardForksEnabled: true
+# Scheduled egress budget in Mb/s (0 turns scheduling off). At 4 Mb/s a 1 MiB
+# EB takes 2.1 s per copy, so a relay serving more than three pullers cannot
+# finish an EB inside the 7 s vote window and the tiers decide who gets it.
+# Earlier runs on 2026-10-01: 20, 16 and 10 Mb/s kept every node under 1% busy.
+EgressBudgetMbps: 4
 ExperimentalProtocolsEnabled: true
 LastKnownBlockVersion-Alt: 0
 LastKnownBlockVersion-Major: 3
@@ -102,6 +107,13 @@ TraceOptions:
     severity: Info
   Net.InboundGovernor:
     severity: Info
+  # one Debug line per node-to-node connection: the peer's egress tier at setup
+  Net.Mux.Remote.EgressRank:
+    severity: Debug
+  # the big-ledger pools' relays behind the credit buckets: rebuilds and
+  # the periodic re-resolution
+  Net.Peers.PoolRelays:
+    severity: Debug
   Net.PeerSelection.Actions:
     severity: Info
   Net.Server:
