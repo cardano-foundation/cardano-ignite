@@ -80,8 +80,8 @@ while true; do
     fi
 
     # 3. Initialize associative arrays
-    declare -A mainstats
-    declare -A secondarystats
+    declare -A mainstats=()
+    declare -A secondarystats=()
 
     # 4. Parse both responses
     echo "Parsing mainstat response..."
@@ -100,7 +100,7 @@ while true; do
             secondary_val=0
         fi
 
-        # Extract node_id from instance (e.g., p1r1.example:12798 → p1r1)
+        # Extract node_id from instance (e.g., p1r1.example:12798 -> p1r1)
         node_id=$(echo "$instance" | awk -F: '{split($1, a, "."); print a[1]}')
 
         if [[ -z "$node_id" ]]; then
