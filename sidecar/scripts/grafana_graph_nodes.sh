@@ -61,8 +61,8 @@ while true; do
     # 1. Fetch both metrics from Prometheus. Guarded so that a Prometheus
     # restart mid-run does not kill the script via errexit; the status
     # validation below handles the empty response.
-    response_main=$(curl -s -G --data-urlencode "query=$PROMETHEUS_QUERY_MAIN" "$PROMETHEUS_URL" || true)
-    response_secondary=$(curl -s -G --data-urlencode "query=$PROMETHEUS_QUERY_SECONDARY" "$PROMETHEUS_URL" || true)
+    response_main=$(curl -s --connect-timeout 5 --max-time 30 -G --data-urlencode "query=$PROMETHEUS_QUERY_MAIN" "$PROMETHEUS_URL" || true)
+    response_secondary=$(curl -s --connect-timeout 5 --max-time 30 -G --data-urlencode "query=$PROMETHEUS_QUERY_SECONDARY" "$PROMETHEUS_URL" || true)
 
     # 2. Validate both responses
     if [[ $(echo "$response_main" | jq -r '.status') != "success" ]]; then
