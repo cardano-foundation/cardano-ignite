@@ -21,8 +21,9 @@ maxLovelaceSupply: 45000000000000000
 protocolParams:
   maxBlockBodySize: 90112
   decentralisationParam: 0
+  # Dijkstra's version, as on the Leios testnet (rc-2026w49a).
   protocolVersion:
-    major: 10
+    major: 12
     minor: 0
 
 --- # Optional Alonzo Genesis Overide
@@ -51,9 +52,9 @@ MaxKnownMajorProtocolVersion: 2
 MempoolTimeoutSoft: 5
 MempoolTimeoutHard: 15
 MempoolTimeoutCapacity: 20
-# SQLite store for Leios IBs/EBs/votes.
-LeiosDbConfig:
-  Backend: SQLite
+# Off by default; the Leios testnet (rc-2026w49a) turns it on.
+LeiosAdaptiveEndorsements:
+  Enabled: false
 PeerSharing: true
 RequiresNetworkMagic: "RequiresMagic"
 SyncTargetNumberOfActivePeers: 2

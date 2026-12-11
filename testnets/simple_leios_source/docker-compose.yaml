@@ -20,13 +20,12 @@ x-cardano_node_leios: &cardano_node_leios
     context: "../../"
     dockerfile: "cardano-node/Dockerfile.source"
     args:
-      # Leios node: IntersectMBO/cardano-node @ karknu/cdf_leios (commit 325d075a6 ==
-      # 11.1.0.164): the rev pinned by ouroboros-leios tag prototype-2026w38a
-      # (8c44d1454) plus the block fetch CDF fix.
-      CARDANO_NODE_REF: "325d075a62bb3667e3134638e68a5fd1b3f62bd7"
-      # Leios CLI pinned by this node's cabal.project (IntersectMBO/cardano-cli leios-prototype)
+      # Leios node: IntersectMBO/cardano-node @ leios-main (commit e03416909 ==
+      # 11.3.0.164), the rev pinned by ouroboros-leios tag rc-2026w49a (4ee73a9df).
+      CARDANO_NODE_REF: "e03416909feecf583004640c7b914b40f780f95c"
+      # Leios CLI pinned by this node's cabal.project.
       CARDANO_CLI_REPO: "https://github.com/IntersectMBO/cardano-cli.git"
-      CARDANO_CLI_REF: "b8c7166c14504faa72b9162c1d23e1ab2b1aec25"
+      CARDANO_CLI_REF: "d024db5cfb142d60a4a6229a3c1a15c2f5319339"
       # tx-centrifuge no longer exists (upstream replaced it with
       # bench/tx-firehose); this testnet runs the legacy tx-generator.
       TX_CENTRIFUGE_REF: ""
@@ -39,9 +38,10 @@ x-cardano_node_leios: &cardano_node_leios
 # cardano-cli so every pool gets a BLS voting key registered as blsKey.
 x-testnet_builder:
   args:
-    TESTNET_GENERATION_TOOL_VERSION: "karknu/leios"
-    GENESIS_CARDANO_NODE_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/prototype-2026w38a/cardano-node-leios-x86_64-linux.tar.gz"
-    GENESIS_CARDANO_NODE_SHA256_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/prototype-2026w38a/cardano-node-leios-x86_64-linux.sha256"
+    # karknu/leios-main
+    TESTNET_GENERATION_TOOL_VERSION: "17ebea9c4e200ee3d22abc173ebbeb382e7f709f"
+    GENESIS_CARDANO_NODE_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w49a/cardano-node-leios-x86_64-linux.tar.gz"
+    GENESIS_CARDANO_NODE_SHA256_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w49a/cardano-node-leios-x86_64-linux.sha256"
 
 x-env: &env
   POOL_ID: "0" # Placeholder required for override
@@ -96,6 +96,10 @@ services:
     build:
       context: "../../"
       dockerfile: "sidecar/Dockerfile"
+      args:
+        # The release cardano-cli cannot ping Leios nodes; use the Leios one.
+        CARDANO_CLI_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w49a/cardano-node-leios-x86_64-linux.tar.gz"
+        CARDANO_CLI_SHA256_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w49a/cardano-node-leios-x86_64-linux.sha256"
     environment:
       POOLS: "3"
       LEIOS: "true"
@@ -167,8 +171,8 @@ services:
       - "${PSQL_HOST:-127.0.0.1}:${PSQL_PORT:-5432}:5432"
     profiles: [build, core]
 
-  # Leios/Dijkstra-aware cardano-db-sync, built from source (leios-w36 head, built
-  # against the prototype-2026w36 node; w38a has no wire-format change since w36).
+  # Leios/Dijkstra-aware cardano-db-sync, built from source (tag leios-w49, built
+  # against cardano-node 2d43d1c55, leios-main's parent).
   # Distinct image tag so it does not clobber the shared binary `cardano-db-sync:latest`
   # other testnets use.
   dbsync:
@@ -185,7 +189,8 @@ services:
       context: "../../"
       dockerfile: "cardano-db-sync/Dockerfile.source"
       args:
-        CARDANO_DB_SYNC_REF: "e48dcb6befa30cc2991fe78916b214a38e3a98b8"
+        # Branch jl/leios-w49: replays certified EBs (the leios-w49 tag does not).
+        CARDANO_DB_SYNC_REF: "a292ffa83771dc130bc709cb56a1d4a733b6016a"
         HASKELL_BUILDER_IMAGE: ${HASKELL_BUILDER_IMAGE}
     depends_on:
       db:
