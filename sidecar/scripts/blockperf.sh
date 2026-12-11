@@ -95,6 +95,9 @@ psql -h "$DB_HOST" -U "$DB_SIDECAR_USERNAME" -d "$DB_SIDECAR_DATABASE" -c "
     );
 " >/dev/null
 
+# Regions of the hosts resolved so far
+declare -A REGIONS=()
+
 # ----------------------------------------------------------------------
 # Main collection loop
 # ----------------------------------------------------------------------
@@ -190,14 +193,18 @@ while true; do
         fi
 
         # ------------------------------------------------------------------
-        # Resolve short host name to an IP address
+        # Resolve short host name to an IP address, once per host
         # ------------------------------------------------------------------
-        ip=$(resolve_ip "$host")
-        if [[ -z "$ip" ]]; then
-            log "WARN: Could not resolve IP for host '$host' - region set to 'Unknown'"
-            region="Unknown"
-        else
-            region=$(get_region "$ip")
+        region="${REGIONS[$host]:-}"
+        if [[ -z "$region" ]]; then
+            ip=$(resolve_ip "$host")
+            if [[ -z "$ip" ]]; then
+                log "WARN: Could not resolve IP for host '$host' - region set to 'Unknown'"
+                region="Unknown"
+            else
+                region=$(get_region "$ip")
+                REGIONS[$host]="$region"
+            fi
         fi
 
         # ------------------------------------------------------------------
