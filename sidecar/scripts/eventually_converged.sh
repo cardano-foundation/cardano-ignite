@@ -62,8 +62,16 @@ validate_block_hash() {
         done
         hashes=$(cut -d' ' -f1 "${temp_dir}"/hash_* | sort -u)
 
+        # The pools must agree on a tip that none had in the first complete sample
+        if [ -z "${first_hashes}" ]; then
+            first_hashes="${hashes}"
+        fi
+
         if [ "$(wc -l <<<"${hashes}")" -ne 1 ]; then
             state="diverged"
+        elif grep -qxF "${hash}" <<<"${first_hashes}"; then
+            state="stalled"
+            entries=("{\"status\":\"stalled\",\"hash\":\"${hash}\",\"block\":\"${block}\",\"slot\":\"${slot}\"}")
         else
             state="synced"
             entries=("{\"status\":\"synced\",\"hash\":\"${hash}\",\"block\":\"${block}\",\"slot\":\"${slot}\"}")
@@ -80,6 +88,7 @@ main() {
     verify_environment_variables
     temp_dir=$(mktemp -d)
     trap 'rm -rf "${temp_dir}"' EXIT
+    first_hashes=""
 
     for attempt in $(seq 1 100); do
         validate_block_hash
