@@ -70,6 +70,8 @@ RUN echo 'permit nopass cardano as root cmd tc' >> /etc/doas.conf
 COPY sidecar/scripts/* /opt/scripts/
 RUN chmod 0755 /opt/scripts/*
 
+# GRAPHNODES is set by 'make build'
+RUN test -n "${GRAPHNODES}" || { echo "GRAPHNODES is not set, build with 'make build'" >&2; exit 1; }
 COPY ${GRAPHNODES} /
 
 COPY sidecar/cmd.sh /
