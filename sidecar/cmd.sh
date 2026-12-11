@@ -58,9 +58,9 @@ config_database_user() {
     local PASSWORD="$2"
     local DATABASE="$3"
 
-    if [ $(psql ${DB_OPTIONS} --no-align --tuples-only --command="SELECT COUNT(*) FROM pg_roles WHERE rolname = '${USER_NAME}';") -ne 1 ]; then
-        psql ${DB_OPTIONS} --command="CREATE USER ${USERNAME} WITH PASSWORD '${PASSWORD}';"
-        psql ${DB_OPTIONS} --command="ALTER ROLE ${USERNAME} WITH SUPERUSER;"
+    if [ $(psql ${DB_OPTIONS} --no-align --tuples-only --command="SELECT COUNT(*) FROM pg_roles WHERE rolname = '${USERNAME}';") -ne 1 ]; then
+        # One statement, so the role never exists without superuser
+        psql ${DB_OPTIONS} --command="CREATE ROLE ${USERNAME} WITH LOGIN SUPERUSER PASSWORD '${PASSWORD}';"
         psql ${DB_OPTIONS} --command="GRANT ALL PRIVILEGES ON DATABASE ${DATABASE} TO ${USERNAME};"
     fi
 }
