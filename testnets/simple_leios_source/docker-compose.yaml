@@ -49,6 +49,7 @@ x-env: &env
   NO_INTERPOOL_LOCALROOTS: ${NO_INTERPOOL_LOCALROOTS:-false}
   PROFILING: ${PROFILING:-}
   SHUTDOWN_ON_BLOCK: ${SHUTDOWN_ON_BLOCK:-}
+  TX_SUBMISSION_LOGIC_VERSION: ${TX_SUBMISSION_LOGIC_VERSION:-2}
 
 services:
   p1:
@@ -136,6 +137,7 @@ services:
       POOL_ID: "1"
       TYPE: "client"
       SYSTEM_START: ${SYSTEM_START:-}
+      TX_SUBMISSION_LOGIC_VERSION: ${TX_SUBMISSION_LOGIC_VERSION:-2}
     profiles: [build, core]
 
   # TX generator
@@ -154,6 +156,7 @@ services:
       NETWORK_MAGIC: "42"
       LEDGER_DB_BACKEND: "V2LSM"
       SYSTEM_START: ${SYSTEM_START:-}
+      TX_SUBMISSION_LOGIC_VERSION: ${TX_SUBMISSION_LOGIC_VERSION:-2}
     profiles: [build, optional]
 
   # PostgreSQL Database (used by sidecar for the node graph / convergence helpers)

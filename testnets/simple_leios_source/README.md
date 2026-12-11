@@ -38,3 +38,5 @@ cardano-db-sync, which that release does not pin.
 - **Load**: tx-generator (`c2`, `optional` profile) -> its local node
 - **Voting**: each pool gets a BLS key registered as `blsKey` in the Shelley
   genesis; block producers run with `--shelley-bls-key`
+- **Tx-submission**: `TxSubmissionLogicV2` by default (`TX_SUBMISSION_LOGIC_VERSION=1`
+  selects V1)

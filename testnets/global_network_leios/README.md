@@ -65,10 +65,10 @@ TX_GEN_MODE=firehose make up-all testnet=global_network_leios
 ```
 
 `TX_SUBMISSION_LOGIC_VERSION` picks the tx-submission logic (`1` or `2`,
-default `1`) for every node, via `env_{na,eu,as}.base`:
+default `2`, as on the Leios testnet) for every node, via `env_{na,eu,as}.base`:
 
 ```
-TX_SUBMISSION_LOGIC_VERSION=2 make up-all testnet=global_network_leios
+TX_SUBMISSION_LOGIC_VERSION=1 make up-all testnet=global_network_leios
 ```
 
 Like `PROFILING` and `SHUTDOWN_ON_BLOCK`, it is recorded in `.env.tmp` when set,
