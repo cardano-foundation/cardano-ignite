@@ -20,27 +20,15 @@ SIDECAR_CMD="/usr/bin/psql --host ${DB_HOST} --dbname ${DB_SIDECAR_DATABASE} --u
 DBSYNC_CMD="/usr/bin/psql --host ${DB_HOST} --dbname ${DB_DBSYNC_DATABASE} --user ${DB_DBSYNC_USERNAME}"
 YACI_CMD="/usr/bin/psql --host ${DB_HOST} --dbname ${DB_YACI_DATABASE} --user ${DB_YACI_USERNAME}"
 
-# Function to wait for a table to exist in a PostgreSQL database
-wait_for_table() {
+# Check that a table exists in a PostgreSQL database
+table_exists() {
     local db_cmd="$1"
     local table_name="$2"
+    local exists
 
-    while true; do
-        local exists=$($db_cmd -t -A -c "SELECT EXISTS (SELECT 1 FROM pg_tables WHERE tablename = '$table_name');" 2>/dev/null || echo "")
-
-        if [[ "$exists" == "t" ]]; then
-            echo "[$(date)] Table '$table_name' found. Proceeding..."
-            break
-        else
-            echo "[$(date)] Table '$table_name' not found. Waiting 30 seconds before retrying..."
-            sleep 30
-        fi
-    done
+    exists=$($db_cmd -t -A -c "SELECT EXISTS (SELECT 1 FROM pg_tables WHERE tablename = '$table_name');" 2>/dev/null || echo "")
+    [[ "$exists" == "t" ]]
 }
-
-# Wait for both source tables to exist
-wait_for_table "${DBSYNC_CMD}" "ada_pots"
-wait_for_table "${YACI_CMD}" "adapot"
 
 # Ensure the table exists in the sidecar database
 create_table_sql="CREATE TABLE IF NOT EXISTS ada_pots (
@@ -83,15 +71,19 @@ insert_data_from_source() {
 while true; do
     echo "[$(date)] Starting import cycle..."
 
-    # Insert data from DBSync
-    insert_data_from_source "dbsync" \
-        "SELECT epoch_no, fees, treasury, reserves FROM ada_pots WHERE epoch_no > 0;" \
-        "${DBSYNC_CMD}"
+    # Insert data from DBSync, when it is running
+    if table_exists "${DBSYNC_CMD}" "ada_pots"; then
+        insert_data_from_source "dbsync" \
+            "SELECT epoch_no, fees, treasury, reserves FROM ada_pots WHERE epoch_no > 0;" \
+            "${DBSYNC_CMD}"
+    fi
 
-    # Insert data from Yaci
-    insert_data_from_source "yaci" \
-        "SELECT epoch, fees, treasury, reserves FROM adapot WHERE epoch > 0;" \
-        "${YACI_CMD}"
+    # Insert data from Yaci, when it is running
+    if table_exists "${YACI_CMD}" "adapot"; then
+        insert_data_from_source "yaci" \
+            "SELECT epoch, fees, treasury, reserves FROM adapot WHERE epoch > 0;" \
+            "${YACI_CMD}"
+    fi
 
     echo "[$(date)] Import cycle completed."
 
