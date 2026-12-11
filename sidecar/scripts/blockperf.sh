@@ -135,29 +135,32 @@ while true; do
             --data-urlencode "end=$END" \
             --data-urlencode "limit=$LOKI_LIMIT" \
             --data-urlencode "direction=forward" > "$PAGE"
+        # A line that does not have the expected shape is skipped
         jq -r '
-                .data.result[]?.values[]? | .[1] | fromjson as $log |
-                ($log.data.newSuffixSelectView // $log.data.newTipSelectView // {}) as $selectView |
-                ($log.data.newtip // "") as $newtip |
-                ($selectView.blockNo // $selectView.chainLength) as $blockNo |
-                ($selectView.slotNo // ($newtip | split("@")[1]? | tonumber?)) as $slotNo |
-                ($newtip | split("@")) as $tipParts |
-                ($tipParts[0] // null) as $hash |
-                select(
-                    ($log.host != null) and
-                    ($log.at != null) and
-                    ($blockNo != null) and
-                    ($slotNo != null) and
-                    ($hash != null) and
-                    ($hash != "")
-                ) |
-                [
-                    $log.host,                   # short host name (e.g. p1r1)
-                    $log.at,                     # timestamp string
-                    ($blockNo | tostring),
-                    $hash,
-                    ($slotNo | tostring)
-                ] | @tsv
+                .data.result[]?.values[]? | try (
+                    (.[1] | fromjson) as $log |
+                    ($log.data.newSuffixSelectView // $log.data.newTipSelectView // {}) as $selectView |
+                    ($log.data.newtip // "") as $newtip |
+                    ($selectView.blockNo // $selectView.chainLength) as $blockNo |
+                    ($selectView.slotNo // ($newtip | split("@")[1]? | tonumber?)) as $slotNo |
+                    ($newtip | split("@")) as $tipParts |
+                    ($tipParts[0] // null) as $hash |
+                    select(
+                        ($log.host != null) and
+                        ($log.at != null) and
+                        ($blockNo != null) and
+                        ($slotNo != null) and
+                        ($hash != null) and
+                        ($hash != "")
+                    ) |
+                    [
+                        $log.host,                   # short host name (e.g. p1r1)
+                        $log.at,                     # timestamp string
+                        ($blockNo | tostring),
+                        $hash,
+                        ($slotNo | tostring)
+                    ] | @tsv
+                ) catch empty
             ' "$PAGE" >> "$LOGS"
 
         count=$(jq '[.data.result[]?.values[]?] | length' "$PAGE")
@@ -183,14 +186,16 @@ while true; do
         [[ -z "$line" ]] && continue   # skip empty lines
 
         # ------------------------------------------------------------------
-        # Parse the CSV line produced by jq
+        # Parse the CSV line produced by jq. The timestamp is ISO-8601.
         # ------------------------------------------------------------------
         IFS=$'\t' read -r host timestamp blockNo hash slotNo <<< "$line"
 
-        if [[ -z "$host" || -z "$timestamp" || -z "$blockNo" || -z "$hash" || -z "$slotNo" ]]; then
+        if [[ -z "$host" || -z "$timestamp" || -z "$hash" || ! "$blockNo" =~ ^[0-9]+$ || ! "$slotNo" =~ ^[0-9]+$ ]] ||
+            ! added_time_float=$(date -u -d "$timestamp" +%s.%3N 2>/dev/null); then
             log "WARN: Skipping malformed block adoption row: $line"
             continue
         fi
+        timestamp="${timestamp%Z}+00"   # ensure UTC offset
 
         # ------------------------------------------------------------------
         # Resolve short host name to an IP address, once per host
@@ -208,12 +213,6 @@ while true; do
         fi
 
         # ------------------------------------------------------------------
-        # Normalise the timestamp (Loki returns ISO-8601)
-        # ------------------------------------------------------------------
-        added_time_float=$(date -u -d "$timestamp" +%s.%3N)
-        timestamp="${timestamp%Z}+00"   # ensure UTC offset
-
-        # ------------------------------------------------------------------
         # Compute forged time and delay
         # ------------------------------------------------------------------
         read -r forged_time delay_float < <(awk -v added="$added_time_float" -v start="$SYSTEM_START_UNIX" \
@@ -224,14 +223,22 @@ while true; do
         # ------------------------------------------------------------------
         # Insert (or ignore on conflict)
         # ------------------------------------------------------------------
-        psql -h "$DB_HOST" -U "$DB_SIDECAR_USERNAME" -d "$DB_SIDECAR_DATABASE" -c "
+        status=0
+        error=$(psql -v VERBOSITY=sqlstate -h "$DB_HOST" -U "$DB_SIDECAR_USERNAME" -d "$DB_SIDECAR_DATABASE" -c "
             INSERT INTO block_adoption
                 (host, region, timestamp, blockNo, slotNo, forgedTime, hash, delay)
             VALUES
                 ('$host', '$region', '$timestamp', $blockNo, $slotNo,
                  to_timestamp($forged_time), '$hash', $delay_float)
             ON CONFLICT (host, timestamp, hash) DO NOTHING;
-        " >/dev/null
+        " 2>&1 >/dev/null) || status=$?
+        if (( status == 1 )) && [[ "$error" =~ ^ERROR:\ +2[23] ]]; then
+            # SQLSTATE class 22 and 23, the row itself is bad
+            log "WARN: Skipping rejected block adoption row ($error): $line"
+        elif (( status != 0 )); then
+            log "WARN: Insert failed: $error"
+            exit 1
+        fi
     done < "$LOGS"
 
     # ------------------------------------------------------------------
