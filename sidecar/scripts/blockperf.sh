@@ -57,6 +57,9 @@ LOKI_URL="${LOKI_URL:-http://loki.example:3100/loki/api/v1/query_range}"
 LOKI_LIMIT="${LOKI_LIMIT:-1000}"
 LOKI_QUERY='{container_name=~"p[0-9]+(bp|r[0-9])?|(c[0-9]+)"} | json | data_kind=~"(TraceAddBlockEvent\\.)?(AddedToCurrentChain|SwitchedToAFork)"'
 
+# Genesis published by the synth, for the slot length
+SHELLEY_GENESIS_JSON="${SHELLEY_GENESIS_JSON:-/opt/synth/pools/1/configs/shelley-genesis.json}"
+
 # Simple logger
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >&2; }
 
@@ -68,6 +71,12 @@ while [ ! -f /opt/synth/start_time.unix_epoch ]; do
     sleep 1
 done
 SYSTEM_START_UNIX=$(cat /opt/synth/start_time.unix_epoch)
+
+# The synth copies the genesis after it writes the start time
+until SLOT_LENGTH=$(jq -er '.slotLength | numbers' "$SHELLEY_GENESIS_JSON" 2>/dev/null); do
+    log "Waiting for the genesis..."
+    sleep 1
+done
 
 # ----------------------------------------------------------------------
 # Ensure the target table exists (now with a `region` column)
@@ -211,11 +220,11 @@ while true; do
         ')
 
         # ------------------------------------------------------------------
-        # Compute forged time and delay (unchanged from original script)
+        # Compute forged time and delay
         # ------------------------------------------------------------------
-        forged_time=$(( SYSTEM_START_UNIX + slotNo ))   # seconds since epoch
-        delay_float=$(awk -v added="$added_time_float" -v forged="$forged_time" '
-            BEGIN { printf "%.3f\n", added - forged }
+        read -r forged_time delay_float < <(awk -v added="$added_time_float" -v start="$SYSTEM_START_UNIX" \
+            -v slot="$slotNo" -v len="$SLOT_LENGTH" '
+            BEGIN { forged = start + slot * len; printf "%.3f %.3f\n", forged, added - forged }
         ')
 
         # ------------------------------------------------------------------
