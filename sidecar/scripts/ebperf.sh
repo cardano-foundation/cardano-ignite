@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ----------------------------------------------------------------------
 # Endorser-block (Leios EB) performance collector - the EB analogue of
-# blockperf.sh. Reads node traces from Loki
-# (ns=Consensus.LeiosKernel.TraceLeiosKernel) and stores three metrics:
+# blockperf.sh. Reads node traces from Loki (ns=Consensus.LeiosKernel.* and
+# LeiosNotify.Remote.Receive.BlockAnnouncement) and stores four metrics:
 #
 #   eb_adoption      per-node EB propagation delay.
 #                    LeiosBlockForged on the producer, LeiosBlockAcquired on
@@ -17,6 +17,11 @@
 #                    EB's txs, how many were already in the local mempool and
 #                    how many had to be fetched. The forger logs one too
 #                    (always a full hit); join eb_adoption to exclude it.
+#
+#   eb_announcement  per-node EB announcement delay: the first
+#                    MsgLeiosBlockAnnouncement (the announcing RB header) a node
+#                    receives; delay = seen_at - (SYSTEM_START + ebSlot). Needs
+#                    LeiosNotify.Remote at Debug. The forger receives none.
 #
 # On non-Leios testnets no LeiosBlock* traces exist, so this idles harmlessly.
 # ----------------------------------------------------------------------
@@ -54,7 +59,7 @@ LOKI_URL="${LOKI_URL:-http://loki.example:3100/loki/api/v1/query_range}"
 # (same mechanism blockperf.sh relies on).
 # The `|~` line filter lets Loki drop non-matching lines before the expensive
 # `| json` parse stage.
-LOKI_QUERY='{container_name=~"p[0-9]+(bp|r[0-9])?|(c[0-9]+)"} |~ "LeiosBlock|LeiosBodyHits" | json | data_kind=~"LeiosBlock(Forged|Acquired|Certified)|LeiosBodyHits"'
+LOKI_QUERY='{container_name=~"p[0-9]+(bp|r[0-9])?|(c[0-9]+)"} |~ "LeiosBlock|LeiosBodyHits|MsgLeiosBlockAnnouncement" | json | data_kind=~"LeiosBlock(Forged|Acquired|Certified)|LeiosBodyHits" or (data_kind="Recv" and data_msg_kind="MsgLeiosBlockAnnouncement")'
 LOKI_LIMIT=5000
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >&2; }
@@ -132,6 +137,15 @@ until psql -h "$DB_HOST" -U "$DB_SIDECAR_USERNAME" -d "$DB_SIDECAR_DATABASE" -c 
         txs_in_eb    INTEGER NOT NULL,
         mempool_hits INTEGER NOT NULL,
         missed_both  INTEGER NOT NULL,
+        PRIMARY KEY (host, eb_hash)
+    );
+    CREATE TABLE IF NOT EXISTS eb_announcement (
+        host        TEXT NOT NULL,
+        region      TEXT NOT NULL,
+        ts          TIMESTAMP NOT NULL,
+        eb_slot     BIGINT NOT NULL,
+        eb_hash     TEXT NOT NULL,
+        delay       DOUBLE PRECISION NOT NULL,
         PRIMARY KEY (host, eb_hash)
     );
 " >/dev/null 2>&1; do
@@ -271,7 +285,45 @@ while true; do
         " >/dev/null 2>&1 || log "WARN: eb_body_hits batch insert failed (${#HITS_ROWS[@]} rows)"
     fi
 
-    rm -f "$RAW" "$ADOPT" "$CERT" "$HITS"
+    # ---- eb_announcement : first MsgLeiosBlockAnnouncement received per node ----
+    ANN=$(mktemp)
+    jq -r '
+        .data.result[]?.values[]? | .[1] | fromjson as $log |
+        select(
+            ($log.data.kind) == "Recv" and
+            ($log.data.msg.kind) == "MsgLeiosBlockAnnouncement" and
+            ($log.host != null) and ($log.at != null) and
+            ($log.data.msg.ebHash != null) and ($log.data.msg.ebSlot != null)
+        ) |
+        [ $log.host, $log.at, ($log.data.msg.ebSlot|tostring), $log.data.msg.ebHash ] | @tsv
+    ' "$RAW" 2>/dev/null > "$ANN" || true
+
+    ANN_ROWS=()
+    while IFS=$'\t' read -r host at eb_slot eb_hash; do
+        [[ -z "${host:-}" || -z "${eb_hash:-}" || -z "${eb_slot:-}" ]] && continue
+        region_for "$host"
+        seen=$(ts_to_epoch "$at"); [[ -z "$seen" ]] && continue
+        delay=$(awk -v a="$seen" -v f="$(( SYSTEM_START_UNIX + eb_slot ))" 'BEGIN { printf "%.3f\n", a - f }')
+        ts_norm="${at%Z}+00"
+        ANN_ROWS+=("('$host', '$REGION', '$ts_norm'::timestamp, $eb_slot, '$eb_hash', $delay)")
+    done < "$ANN"
+
+    # A node hears each announcement from every upstream peer: keep the first,
+    # within this batch (DISTINCT ON) and across cycles (LEAST on conflict).
+    if [[ ${#ANN_ROWS[@]} -gt 0 ]]; then
+        printf -v ANN_SQL '%s,' "${ANN_ROWS[@]}"
+        psql -h "$DB_HOST" -U "$DB_SIDECAR_USERNAME" -d "$DB_SIDECAR_DATABASE" -c "
+            INSERT INTO eb_announcement (host, region, ts, eb_slot, eb_hash, delay)
+            SELECT DISTINCT ON (host, eb_hash) host, region, ts, eb_slot, eb_hash, delay
+            FROM (VALUES ${ANN_SQL%,}) AS v(host, region, ts, eb_slot, eb_hash, delay)
+            ORDER BY host, eb_hash, delay
+            ON CONFLICT (host, eb_hash) DO UPDATE
+                SET ts = LEAST(eb_announcement.ts, EXCLUDED.ts),
+                    delay = LEAST(eb_announcement.delay, EXCLUDED.delay);
+        " >/dev/null 2>&1 || log "WARN: eb_announcement batch insert failed (${#ANN_ROWS[@]} rows)"
+    fi
+
+    rm -f "$RAW" "$ADOPT" "$CERT" "$HITS" "$ANN"
     log "EB perf cycle done; sleeping 60s..."
     sleep 60
 done

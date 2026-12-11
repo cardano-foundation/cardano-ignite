@@ -1951,10 +1951,10 @@
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus_uid"
+        "type": "postgres",
+        "uid": "sidecar_uid"
       },
-      "description": "Share of EB announcements that reached a pool node within each threshold after the election slot began, averaged over pool nodes; the right edge is the current CDF. Each node reports it once it has 45 samples. Source: node metrics leios_eb_announcement_delay_cdf*ms.",
+      "description": "Share of EB announcements that reached a pool node within each threshold after the EB's slot began, over all pool nodes in 2 min buckets; the right edge is the current CDF. Source: sidecar table eb_announcement (each node's first MsgLeiosBlockAnnouncement).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2036,25 +2036,26 @@
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus_uid"
+            "type": "postgres",
+            "uid": "sidecar_uid"
           },
           "editorMode": "code",
-          "expr": "avg by (threshold) (label_replace({__name__=~\"cardano_node_metrics_leios_eb_announcement_delay_cdf[0-9]+ms_real\", instance=~\"p[0-9]+(bp|r[0-9])[.].*\"}, \"threshold\", \"$1\", \"__name__\", \".*cdf([0-9]+)ms.*\"))",
-          "legendFormat": "\u2264 {{threshold}} ms",
-          "range": true,
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(a.ts, $__interval), '\u2264 ' || t.ms || ' ms' AS metric, avg((a.delay * 1000 <= t.ms)::int) AS value FROM eb_announcement a CROSS JOIN generate_series(200, 2000, 200) AS t(ms) WHERE $__timeFilter(a.ts) AND a.host ~ '^p[0-9]+(bp|r[0-9])$' GROUP BY 1, t.ms ORDER BY 1, t.ms",
           "refId": "A"
         }
       ],
       "title": "EB announcements within X ms (pool nodes)",
-      "type": "timeseries"
+      "type": "timeseries",
+      "interval": "2m"
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus_uid"
+        "type": "postgres",
+        "uid": "sidecar_uid"
       },
-      "description": "Share of EB announcements that reached a pool node within 1000 ms (the announcement period), averaged per region. Regions follow global_network_leios (pools 1, 5 NA; 2, 4, 6 EU; 3 AS). Source: node metric leios_eb_announcement_delay_cdf1000ms.",
+      "description": "Share of EB announcements that reached a pool node within 1 s (the announcement period), by region, in 2 min buckets. Source: sidecar table eb_announcement (each node's first MsgLeiosBlockAnnouncement).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2132,40 +2133,19 @@
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus_uid"
+            "type": "postgres",
+            "uid": "sidecar_uid"
           },
           "editorMode": "code",
-          "expr": "avg(cardano_node_metrics_leios_eb_announcement_delay_cdf1000ms_real{instance=~\"p[15](bp|r[0-9])[.].*\"})",
-          "legendFormat": "NA",
-          "range": true,
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), region AS metric, avg((delay <= 1.0)::int) AS value FROM eb_announcement WHERE $__timeFilter(ts) AND host ~ '^p[0-9]+(bp|r[0-9])$' GROUP BY 1, region ORDER BY 1, region",
           "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus_uid"
-          },
-          "editorMode": "code",
-          "expr": "avg(cardano_node_metrics_leios_eb_announcement_delay_cdf1000ms_real{instance=~\"p[246](bp|r[0-9])[.].*\"})",
-          "legendFormat": "EU",
-          "range": true,
-          "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus_uid"
-          },
-          "editorMode": "code",
-          "expr": "avg(cardano_node_metrics_leios_eb_announcement_delay_cdf1000ms_real{instance=~\"p3(bp|r[0-9])[.].*\"})",
-          "legendFormat": "AS",
-          "range": true,
-          "refId": "C"
         }
       ],
       "title": "EB announcements within 1 s, by region",
-      "type": "timeseries"
+      "type": "timeseries",
+      "interval": "2m"
     }
   ],
   "refresh": "30s",
