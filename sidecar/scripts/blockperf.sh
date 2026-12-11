@@ -57,6 +57,9 @@ LOKI_URL="${LOKI_URL:-http://loki.example:3100/loki/api/v1/query_range}"
 LOKI_LIMIT="${LOKI_LIMIT:-1000}"
 LOKI_QUERY='{container_name=~"p[0-9]+(bp|r[0-9])?|(c[0-9]+)"} | json | data_kind=~"(TraceAddBlockEvent\\.)?(AddedToCurrentChain|SwitchedToAFork)"'
 
+# Longest window collected in one cycle, in seconds
+MAX_WINDOW="${MAX_WINDOW:-3600}"
+
 # Genesis published by the synth, for the slot length
 SHELLEY_GENESIS_JSON="${SHELLEY_GENESIS_JSON:-/opt/synth/pools/1/configs/shelley-genesis.json}"
 
@@ -246,10 +249,15 @@ while true; do
     # ------------------------------------------------------------------
     # Time window in nanoseconds, up to now. It starts 60 s before the
     # previous window's end, as lines can reach Loki late, so a slow cycle
-    # leaves no gap. A failed window is collected again in the next cycle.
+    # leaves no gap. A failed window is collected again in the next cycle,
+    # up to MAX_WINDOW back.
     # ------------------------------------------------------------------
     END=$(date +%s)000000000
     START=$(( PREV_END - 60000000000 ))
+    if (( END - START > MAX_WINDOW * 1000000000 )); then
+        START=$(( END - MAX_WINDOW * 1000000000 ))
+        log "WARN: Window limited to $MAX_WINDOW s, older block adoptions are dropped"
+    fi
 
     if collect_window "$START" "$END"; then
         PREV_END=$END
