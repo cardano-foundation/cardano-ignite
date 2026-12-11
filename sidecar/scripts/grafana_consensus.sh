@@ -18,11 +18,13 @@ TOPOLOGY="${TOPOLOGY:-simple}"
 TABLE_CREATION=$(cat <<EOF
 CREATE TABLE IF NOT EXISTS node_tips (
     pool_id VARCHAR PRIMARY KEY,
-    hash CHAR(64) NULL,
+    hash TEXT NULL,
     block BIGINT NULL,
     slot BIGINT NULL,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+-- A table made by an older sidecar has CHAR(64)
+ALTER TABLE node_tips ALTER COLUMN hash TYPE TEXT;
 EOF
 )
 
