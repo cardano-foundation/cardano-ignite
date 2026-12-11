@@ -123,7 +123,7 @@ supervise() {
 # Establish run order
 main() {
     verify_environment_variables
-    if [[ "${TOPOLOGY}" == "fancy" ]]; then
+    if [[ "${TOPOLOGY,,}" == "fancy" ]]; then
         add_routes
     fi
     wait_for_postgresql
