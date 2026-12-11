@@ -203,21 +203,8 @@ while true; do
         # ------------------------------------------------------------------
         # Normalise the timestamp (Loki returns ISO-8601)
         # ------------------------------------------------------------------
+        added_time_float=$(date -u -d "$timestamp" +%s.%3N)
         timestamp="${timestamp%Z}+00"   # ensure UTC offset
-
-        if [[ "$timestamp" == *.* ]]; then
-            seconds_part="${timestamp%%.*}"
-            milliseconds_part="${timestamp#*.}"
-            milliseconds_part="${milliseconds_part:0:3}"   # keep ms precision
-        else
-            seconds_part="$timestamp"
-            milliseconds_part="000"
-        fi
-
-        seconds_unix=$(date -d "$seconds_part" +%s)
-        added_time_float=$(awk -v sec="$seconds_unix" -v ms="$milliseconds_part" '
-            BEGIN { printf "%.3f\n", sec + ms/1000 }
-        ')
 
         # ------------------------------------------------------------------
         # Compute forged time and delay
