@@ -83,18 +83,24 @@ validate_block_hash() {
 
 # Establish run order
 main() {
-    local attempt
+    local attempt=0 sampled
 
     verify_environment_variables
     temp_dir=$(mktemp -d)
     trap 'rm -rf "${temp_dir}"' EXIT
     first_hashes=""
 
-    for attempt in $(seq 1 100); do
+    # 100 attempts for every pool to answer, then 100 more for a new tip
+    while [ "${attempt}" -lt 100 ]; do
+        attempt=$((attempt + 1))
+        sampled="${first_hashes}"
         validate_block_hash
         if [ "${state}" = "synced" ]; then
             echo "${message}"
             exit 0
+        fi
+        if [ -z "${sampled}" ] && [ -n "${first_hashes}" ]; then
+            attempt=0
         fi
         sleep 2
     done
