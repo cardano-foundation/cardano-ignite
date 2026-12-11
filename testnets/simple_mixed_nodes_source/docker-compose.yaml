@@ -133,6 +133,8 @@ services:
       dockerfile: "sidecar/Dockerfile"
     environment:
       POOLS: "3"
+    volumes:
+      - synth:/opt/synth:ro
 
   synth:
     image: ${testnet}_db-synthesizer-prof${PROFILING:-0}-dbg${DEBUG_INFO:-0}:latest
