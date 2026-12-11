@@ -4,6 +4,7 @@ FROM ${BASE_IMAGE} AS build
 ARG BLOCKFROST_BACKEND_RYO="6.8.2"
 ARG CARDANO_CLI_VERSION="11.2.3.0"
 ARG NODEJS_MAJOR_VERSION="24"
+ARG YARN_VERSION="1.22.22"
 
 ENV TZ="UTC"
 RUN ln -snf /usr/share/zoneinfo/${TZ} /etc/localtime && \
@@ -33,7 +34,7 @@ RUN apt update && \
 RUN if [ -n "${http_proxy}" ] ; then npm config set proxy ${http_proxy} ; fi
 RUN if [ -n "${https_proxy}" ] ; then npm config set https-proxy ${https_proxy} ; fi
 
-RUN npm install --global yarn
+RUN npm install --global yarn@${YARN_VERSION}
 
 # blockfrost-backend-ryo
 
@@ -48,10 +49,10 @@ RUN yarn --frozen-lockfile && \
 
 RUN install --directory --owner=root --group=root --mode=0755 /usr/local/src/cardano-cli
 
-RUN curl --proto '=https' --tlsv1.3 \
+RUN curl --proto '=https' --tlsv1.3 --fail \
         --location https://github.com/IntersectMBO/cardano-cli/releases/download/cardano-cli-${CARDANO_CLI_VERSION}/cardano-cli-${CARDANO_CLI_VERSION}-x86_64-linux.tar.gz \
         --output /usr/local/src/cardano-cli/cardano-cli-${CARDANO_CLI_VERSION}-x86_64-linux.tar.gz
-RUN curl --proto '=https' --tlsv1.3 \
+RUN curl --proto '=https' --tlsv1.3 --fail \
         --location https://github.com/IntersectMBO/cardano-cli/releases/download/cardano-cli-${CARDANO_CLI_VERSION}/cardano-cli-${CARDANO_CLI_VERSION}-sha256sums.txt \
         --output /usr/local/src/cardano-cli/cardano-cli-${CARDANO_CLI_VERSION}-sha256sums.txt
 

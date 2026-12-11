@@ -10,9 +10,10 @@
 #
 # Defaults: A = 11.1.3, B = 11.2.3, both on TxSubmissionLogicV1.
 #
-# Example, B on a branch with TxSubmissionLogicV2:
-#   CARDANO_NODE_REF_B=my-branch
-#   CARDANO_NODE_IMAGE_TAG_B=my_branch_b
+# Example, B on a commit with TxSubmissionLogicV2 (a tag or a full SHA, not a
+# branch name):
+#   CARDANO_NODE_REF_B=<commit sha>
+#   CARDANO_NODE_IMAGE_TAG_B=my_commit_b
 #   TX_SUBMISSION_LOGIC_VERSION_B=2
 
 x-base: &base
@@ -160,6 +161,7 @@ x-dbsync_cpu: &dbsync_cpu
   cpus: "${DBSYNC_CPUS:-1.0}"
   cpuset: "${MGMT_CPUSET:-0-1}"
 
+# Clients list the CPU anchor first: in a merge list the earlier map wins.
 x-client_cpu: &client_cpu
   cpus: "${CLIENT_CPUS:-0.50}"
   cpuset: "${MGMT_CPUSET:-0-1}"
@@ -624,7 +626,7 @@ services:
     profiles: [build, core, mgmt]
 
   synth:
-    image: ${testnet}_db-synthesizer:latest
+    image: ${testnet}_db-synthesizer-prof${PROFILING:-0}-dbg${DEBUG_INFO:-0}:latest
     container_name: synth
     restart: no
     environment:
@@ -639,7 +641,7 @@ services:
     profiles: [build, core, mgmt]
 
   c1:
-    <<: [*base_eu, *cardano_node, *client_cpu]
+    <<: [*client_cpu, *base_eu, *cardano_node]
     container_name: c1
     hostname: c1.example
     volumes:
@@ -657,7 +659,7 @@ services:
     profiles: [build, core, eu]
 
   c2:
-    <<: [*base_na, *cardano_node, *txg_cpu]
+    <<: [*txg_cpu, *base_na, *cardano_node]
     container_name: c2
     hostname: c2.example
     volumes:

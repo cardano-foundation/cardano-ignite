@@ -18,10 +18,10 @@ RUN apt update && \
 
 RUN install --directory --owner=root --group=root --mode=0755 /usr/local/src/cardano-node
 
-RUN curl --proto '=https' --tlsv1.3 \
+RUN curl --proto '=https' --tlsv1.3 --fail \
         --location https://github.com/IntersectMBO/cardano-node/releases/download/${CARDANO_NODE_VERSION}/cardano-node-${CARDANO_NODE_VERSION}-linux-amd64.tar.gz \
         --output /usr/local/src/cardano-node/cardano-node-${CARDANO_NODE_VERSION}-linux-amd64.tar.gz
-RUN curl --proto '=https' --tlsv1.3 \
+RUN curl --proto '=https' --tlsv1.3 --fail \
         --location https://github.com/IntersectMBO/cardano-node/releases/download/${CARDANO_NODE_VERSION}/cardano-node-${CARDANO_NODE_VERSION}-sha256sums.txt \
         --output /usr/local/src/cardano-node/cardano-node-${CARDANO_NODE_VERSION}-sha256sums.txt
 
@@ -38,9 +38,6 @@ RUN ln -snf /usr/local/src/cardano-node/${CARDANO_NODE_VERSION}/bin/cardano-cli 
     ln -snf /usr/local/src/cardano-node/${CARDANO_NODE_VERSION}/bin/tx-generator /usr/local/bin/tx-generator
 
 # The plutus fallback scripts are not part of the release archive.
-# --fail: unlike the archive downloads (validated by tar/sha256sum), nothing
-# checks this file, so make curl fail on HTTP errors instead of saving the
-# error page as the script.
 RUN curl --proto '=https' --tlsv1.3 --fail \
         --location https://raw.githubusercontent.com/IntersectMBO/cardano-node/${CARDANO_NODE_VERSION}/bench/tx-generator/scripts-fallback/Loop.plutus \
         --output /usr/local/src/cardano-node/Loop.plutus

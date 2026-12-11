@@ -2,6 +2,9 @@ ARG BASE_IMAGE=cardano-ignite-base
 FROM ${BASE_IMAGE} AS build
 
 ARG CARDANO_CLI_VERSION="11.2.3.0"
+# Override both together, e.g. to use a cardano-node release archive
+ARG CARDANO_CLI_URL="https://github.com/IntersectMBO/cardano-cli/releases/download/cardano-cli-${CARDANO_CLI_VERSION}/cardano-cli-${CARDANO_CLI_VERSION}-x86_64-linux.tar.gz"
+ARG CARDANO_CLI_SHA256_URL="https://github.com/IntersectMBO/cardano-cli/releases/download/cardano-cli-${CARDANO_CLI_VERSION}/cardano-cli-${CARDANO_CLI_VERSION}-sha256sums.txt"
 
 ENV TZ="UTC"
 RUN ln -snf /usr/share/zoneinfo/${TZ} /etc/localtime && \
@@ -11,19 +14,26 @@ RUN ln -snf /usr/share/zoneinfo/${TZ} /etc/localtime && \
 
 RUN install --directory --owner=root --group=root --mode=0755 /usr/local/src/cardano-cli
 
-RUN curl --proto '=https' --tlsv1.3 \
-        --location https://github.com/IntersectMBO/cardano-cli/releases/download/cardano-cli-${CARDANO_CLI_VERSION}/cardano-cli-${CARDANO_CLI_VERSION}-x86_64-linux.tar.gz \
-        --output /usr/local/src/cardano-cli/cardano-cli-${CARDANO_CLI_VERSION}-x86_64-linux.tar.gz
-RUN curl --proto '=https' --tlsv1.3 \
-        --location https://github.com/IntersectMBO/cardano-cli/releases/download/cardano-cli-${CARDANO_CLI_VERSION}/cardano-cli-${CARDANO_CLI_VERSION}-sha256sums.txt \
-        --output /usr/local/src/cardano-cli/cardano-cli-${CARDANO_CLI_VERSION}-sha256sums.txt
-
 WORKDIR /usr/local/src/cardano-cli
-RUN sha256sum --ignore-missing --check cardano-cli-${CARDANO_CLI_VERSION}-sha256sums.txt
+RUN curl --proto '=https' --tlsv1.3 --fail \
+        --location "${CARDANO_CLI_URL}" \
+        --output "$(basename "${CARDANO_CLI_URL%%\?*}")"
+RUN curl --proto '=https' --tlsv1.3 --fail \
+        --location "${CARDANO_CLI_SHA256_URL}" \
+        --output "$(basename "${CARDANO_CLI_SHA256_URL%%\?*}")"
 
-RUN tar --extract --gzip --file=/usr/local/src/cardano-cli/cardano-cli-${CARDANO_CLI_VERSION}-x86_64-linux.tar.gz --directory=/usr/local/src/cardano-cli
-RUN chmod 0755 /usr/local/src/cardano-cli/cardano-cli-x86_64-linux
-RUN ln -snf /usr/local/src/cardano-cli/cardano-cli-x86_64-linux /usr/local/bin/cardano-cli
+RUN sha256sum --ignore-missing --check "$(basename "${CARDANO_CLI_SHA256_URL%%\?*}")"
+
+RUN install --directory --owner=root --group=root --mode=0755 /usr/local/src/cardano-cli/archive && \
+    tar --extract --gzip --file="$(basename "${CARDANO_CLI_URL%%\?*}")" --directory=/usr/local/src/cardano-cli/archive
+# cardano-cli release: ./cardano-cli-x86_64-linux; cardano-node release: ./bin/cardano-cli
+RUN set -- $(find /usr/local/src/cardano-cli/archive -type f \( -name cardano-cli -o -name cardano-cli-x86_64-linux \)) && \
+    if [ "$#" -ne 1 ]; then \
+      echo "expected one cardano-cli in $(basename "${CARDANO_CLI_URL%%\?*}"), found $#: $*" >&2; \
+      exit 1; \
+    fi && \
+    chmod 0755 "$1" && \
+    ln -snf "$1" /usr/local/bin/cardano-cli
 
 #---------------------------------------------------------------------
 

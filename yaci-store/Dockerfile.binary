@@ -23,10 +23,10 @@ RUN apt update && \
 
 RUN install --directory --owner=root --group=root --mode=0755 /usr/local/src/cardano-node
 
-RUN curl --proto '=https' --tlsv1.3 \
+RUN curl --proto '=https' --tlsv1.3 --fail \
         --location https://github.com/IntersectMBO/cardano-node/releases/download/${CARDANO_NODE_VERSION}/cardano-node-${CARDANO_NODE_VERSION}-linux-amd64.tar.gz \
         --output /usr/local/src/cardano-node/cardano-node-${CARDANO_NODE_VERSION}-linux-amd64.tar.gz
-RUN curl --proto '=https' --tlsv1.3 \
+RUN curl --proto '=https' --tlsv1.3 --fail \
         --location https://github.com/IntersectMBO/cardano-node/releases/download/${CARDANO_NODE_VERSION}/cardano-node-${CARDANO_NODE_VERSION}-sha256sums.txt \
         --output /usr/local/src/cardano-node/cardano-node-${CARDANO_NODE_VERSION}-sha256sums.txt
 
@@ -42,7 +42,7 @@ RUN ln -snf /usr/local/src/cardano-node/${CARDANO_NODE_VERSION}/bin/cardano-cli 
 
 RUN install --directory --owner=root --group=root --mode=0755 /usr/local/src/yaci-store
 
-RUN curl --proto '=https' --tlsv1.3 \
+RUN curl --proto '=https' --tlsv1.3 --fail \
         --location https://github.com/bloxbean/yaci-store/releases/download/rel-native-${YACI_STORE_VERSION}/yaci-store-${YACI_STORE_VERSION}-linux-x64-all.zip \
         --output /usr/local/src/yaci-store/yaci-store-${YACI_STORE_VERSION}-linux-x64-all.zip
 

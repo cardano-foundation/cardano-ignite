@@ -60,6 +60,7 @@ help:
 	@printf "  \033[34m%-30s\033[0m %s\n" DEBUG_INFO "Set to build cardano-node with DWARF debug info for perf (Example: DEBUG_INFO=1)"
 	@printf "  \033[34m%-30s\033[0m %s\n" PSQL_HOST/PSQL_PORT "PostgreSQL bind address and port (Example: PSQL_PORT=5433)"
 	@printf "  \033[34m%-30s\033[0m %s\n" SHUTDOWN_ON_BLOCK "Shut down cardano-node after syncing to a block (Example: SHUTDOWN_ON_BLOCK=123456)"
+	@printf "  \033[34m%-30s\033[0m %s\n" SHUTDOWN_ON_SLOT "Shut down cardano-node after syncing to a slot (Example: SHUTDOWN_ON_SLOT=5000)"
 	@echo
 	@echo "Examples:"
 	@printf "  \033[34mBuild and Start\033[0m\n"
@@ -143,24 +144,29 @@ testnets/%/.env.tmp: TESTNET
 	fi \
 	&& if [ "$${SHUTDOWN_ON_BLOCK+set}" = "set" ]; then \
 		echo "SHUTDOWN_ON_BLOCK=$${SHUTDOWN_ON_BLOCK}" >> testnets/$*/.env.tmp; \
+	fi \
+	&& if [ "$${SHUTDOWN_ON_SLOT+set}" = "set" ]; then \
+		echo "SHUTDOWN_ON_SLOT=$${SHUTDOWN_ON_SLOT}" >> testnets/$*/.env.tmp; \
 	fi
 
 build: TESTNET prerequisites testnets/${testnet}/graph_nodes.sql testnets/${testnet}/coredns/example.zone testnets/${testnet}/prometheus/prometheus.yml testnets/${testnet}/prometheus/rules.yml ## Build testnet
 	ln -snf testnets/${testnet}/testnet.yaml .testnet.yaml && \
 	$(HOST_INTERFACE_SETUP) && \
+	tb_args=$$(yq -r '.["x-testnet_builder"].args // {} | to_entries | map("--build-arg " + .key + "=" + .value) | join(" ")' testnets/${testnet}/docker-compose.yaml) && \
+	if [ -n "$$tb_args" ]; then echo "Using testnet_builder args: $$tb_args"; fi && \
 	docker build -t cardano-ignite-base -f base/Dockerfile . && \
 	if grep -q "HASKELL_BUILDER_IMAGE" testnets/${testnet}/docker-compose.yaml || \
 	   [ "$$(yq -r '.services.synth.build.target // "full"' testnets/${testnet}/docker-compose.yaml)" = "full" ]; then \
 		echo "Building testnet_builder in the background, haskell_builder in the foreground..."; \
 		tb_log=$$(mktemp); \
-		docker build -t ${testnet}-testnet_builder --build-arg BASE_IMAGE=cardano-ignite-base -f testnet-generation-tool/Dockerfile . > "$$tb_log" 2>&1 & \
+		docker build -t ${testnet}-testnet_builder $$tb_args --build-arg BASE_IMAGE=cardano-ignite-base -f testnet-generation-tool/Dockerfile . > "$$tb_log" 2>&1 & \
 		tb_pid=$$!; \
 		docker build -t ${testnet}-haskell_builder --build-arg BASE_IMAGE=cardano-ignite-base -f haskell-builder/Dockerfile . || exit 1; \
 		wait $$tb_pid || { cat "$$tb_log"; rm -f "$$tb_log"; exit 1; }; \
 		rm -f "$$tb_log"; \
 	else \
 		echo "Skipping haskell_builder (no service in '${testnet}' uses it)"; \
-		docker build -t ${testnet}-testnet_builder --build-arg BASE_IMAGE=cardano-ignite-base -f testnet-generation-tool/Dockerfile .; \
+		docker build -t ${testnet}-testnet_builder $$tb_args --build-arg BASE_IMAGE=cardano-ignite-base -f testnet-generation-tool/Dockerfile .; \
 	fi && \
 	cd testnets/${testnet} && \
 	TESTNET_BUILDER_IMAGE="${testnet}-testnet_builder" HASKELL_BUILDER_IMAGE="${testnet}-haskell_builder" \
@@ -302,6 +308,18 @@ check: ## Check the syntax of all Dockerfiles, JSON, YAML and shell files and va
 	else \
 		echo "NOTE: shellcheck is not installed, skipping shell analysis"; \
 	fi; \
+	if command -v hadolint >/dev/null 2>&1; then \
+		for f in $$(git ls-files '*Dockerfile*'); do \
+			hadolint --failure-threshold error "$$f" >/dev/null 2>&1 || { \
+				echo "FAIL (hadolint): $$f"; \
+				hadolint --failure-threshold error "$$f" | grep -w error; \
+				failed=1; \
+			}; \
+		done; \
+	else \
+		echo "NOTE: hadolint is not installed, skipping Dockerfile analysis"; \
+	fi; \
+	scripts/check_testnets.sh || failed=1; \
 	if [ -n "$$failed" ]; then \
 		echo "Syntax check failed."; \
 		exit 1; \

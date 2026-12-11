@@ -19,6 +19,13 @@ write_file() {
     # Redirect the output to the temporary file
     cat >"${tmp_file}"
 
+    # No output means the command writing to us failed
+    if [ ! -s "${tmp_file}" ]; then
+        rm -f "${tmp_file}"
+        echo "No output for ${1}, leaving it unchanged" >&2
+        return 1
+    fi
+
     # Replace the original file
     mv --force "${tmp_file}" "${1}"
 }

@@ -80,9 +80,9 @@ ENV LD_LIBRARY_PATH="/usr/local/lib" \
 
 # ghcup
 
-RUN curl -L https://downloads.haskell.org/~ghcup/${BOOTSTRAP_HASKELL_GHCUP_VERSION}/x86_64-linux-ghcup-${BOOTSTRAP_HASKELL_GHCUP_VERSION} \
+RUN curl --fail -L https://downloads.haskell.org/~ghcup/${BOOTSTRAP_HASKELL_GHCUP_VERSION}/x86_64-linux-ghcup-${BOOTSTRAP_HASKELL_GHCUP_VERSION} \
         -o /tmp/x86_64-linux-ghcup-${BOOTSTRAP_HASKELL_GHCUP_VERSION} && \
-    curl -L https://downloads.haskell.org/~ghcup/${BOOTSTRAP_HASKELL_GHCUP_VERSION}/SHA256SUMS \
+    curl --fail -L https://downloads.haskell.org/~ghcup/${BOOTSTRAP_HASKELL_GHCUP_VERSION}/SHA256SUMS \
         -o /tmp/SHA256SUMS && \
     cd /tmp && \
     sha256sum --ignore-missing --check SHA256SUMS && \
