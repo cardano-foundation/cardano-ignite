@@ -126,7 +126,8 @@ updated_at = CURRENT_TIMESTAMP;
 EOF
         )
 
-        ${PSQL_CMD} <<<"$sql"
+        # A failed update is retried in the next cycle
+        ${PSQL_CMD} <<<"$sql" || echo "Failed to update node_tips" >&2
     fi
 
     rm -rf "${temp_dir}"
