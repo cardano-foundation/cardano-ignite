@@ -13,9 +13,11 @@ PATH="/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"
 TPS="${TPS:-10}"
 NETWORK_MAGIC="${NETWORK_MAGIC:-42}"
 FIREHOSE_FEE="${FIREHOSE_FEE:-1000000}"
-# Metadata colour tagging every tx (hex RGB or "auto"), so mempool-monitor can
-# attribute mempool contents to this generator.
-FIREHOSE_COLOR="${FIREHOSE_COLOR:-auto}"
+# Metadata colour tagging every tx (six hex digits), so mempool-monitor can
+# attribute mempool contents to this generator. Unset: derived from the key.
+FIREHOSE_COLOR="${FIREHOSE_COLOR:-}"
+# Metadata padding per tx in bytes, added to the ~250 byte 1-in/1-out tx.
+FIREHOSE_PAD_BYTES="${FIREHOSE_PAD_BYTES:-0}"
 # Space separated "seconds:tps" phases, repeated forever and aligned to the
 # chain's start time so every generator switches phase at the same moment.
 # Unset: run at TPS continuously.
@@ -31,6 +33,11 @@ START_FILE="/opt/cardano-node/data/start_time.unix_epoch"
 if [[ ! -f "${SIG_KEY}" ]]; then
     echo "Error: genesis key not found for pool ${POOL_ID}" >&2
     exit 1
+fi
+
+COLOR_ARGS=()
+if [[ -n "${FIREHOSE_COLOR}" && "${FIREHOSE_COLOR}" != "auto" ]]; then
+    COLOR_ARGS=(--color "${FIREHOSE_COLOR}")
 fi
 
 if [[ -z "${FIREHOSE_PHASES}" ]]; then
@@ -84,7 +91,8 @@ while true; do
         --signing-key-file "${SIG_KEY}" \
         --tps "${tps}" \
         --fee "${FIREHOSE_FEE}" \
-        --color "${FIREHOSE_COLOR}" \
+        --pad-bytes "${FIREHOSE_PAD_BYTES}" \
+        "${COLOR_ARGS[@]}" \
         2>&1 | grep --line-buffered -v '"ns":"TxFirehose.Submit.Success"'
     rc=${PIPESTATUS[0]}
     set -e

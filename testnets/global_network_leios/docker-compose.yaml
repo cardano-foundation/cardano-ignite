@@ -54,13 +54,16 @@ x-testnet_builder:
 
 # Shared by the tx generators c2/c3/c4; rates are per generator (a third of the total).
 # TX_GEN_MODE=firehose runs tx-firehose through FIREHOSE_PHASES ("seconds:tps"):
-# three 20 min phases at 3/10/20 tps per generator; the last overloads the EBs,
-# half discarded, so the mempools fill (EBs are capped at 256 KiB via testnet.yaml).
+# three 20 min phases at 2/6/12 tps per generator of ~1.2 KB txs (950 bytes of
+# padding): ~25/80/165% of the ~7 tps per generator that 1 MiB EBs
+# (testnet.yaml), one per 20 s RB and half discarded, can absorb; the last
+# overloads them, so the mempools fill.
 x-txg_env: &txg_env
   TYPE: "txg"
   TX_GEN_MODE: ${TX_GEN_MODE:-plain}
   TPS: "16.7"
-  FIREHOSE_PHASES: "1200:3 1200:10 1200:20"
+  FIREHOSE_PHASES: "1200:2 1200:6 1200:12"
+  FIREHOSE_PAD_BYTES: ${FIREHOSE_PAD_BYTES:-950}
   NETWORK_MAGIC: "42"
   LEDGER_DB_BACKEND: "V2LSM"
   SYSTEM_START: ${SYSTEM_START:-}
