@@ -8,8 +8,8 @@ PATH="/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"
 
 # Configuration
 PROMETHEUS_URL="http://prometheus.example:9090/api/v1/query"
-PROMETHEUS_QUERY_MAIN="cardano_node_metrics_inboundGovernor_hot{job=\"cardano-node\"}"
-PROMETHEUS_QUERY_SECONDARY="rate(cardano_node_metrics_served_block_latest_count_int[1h])/rate(cardano_node_metrics_blockNum_int[1h])*100"
+PROMETHEUS_QUERY_MAIN="cardano_node_metrics_inboundGovernor_hot_int{job=\"cardano-node\"}"
+PROMETHEUS_QUERY_SECONDARY="rate(cardano_node_metrics_served_block_counter[1h])/rate(cardano_node_metrics_blockNum_int[1h])*100"
 DB_SIDECAR_DATABASE="${DB_SIDECAR_DATABASE:-sidecar}"
 DB_SIDECAR_USERNAME="${DB_SIDECAR_USERNAME:-sidecar}"
 DB_HOST="${DB_HOST:-db.example}"
