@@ -48,6 +48,7 @@ The following list provides an overview of the key tools and technologies used i
 |Cardano DB Sync      |A database synchronization tool for the Cardano ledger.              |https://github.com/IntersectMBO/cardano-db-sync      |
 |Cardano Node         |A node implementation of the Cardano blockchain.                     |https://github.com/IntersectMBO/cardano-node         |
 |Cardano TX Generator |A tool for generating transactions on the Cardano blockchain.        |https://github.com/IntersectMBO/cardano-node/tree/master/bench/tx-generator |
+|Dingo                |A Cardano node written in Go.                                        |https://github.com/blinklabs-io/dingo                |
 |CoreDNS              |A flexible, extensible DNS server.                                   |https://github.com/coredns/coredns                   |
 |Grafana              |An open and composable observability and data visualization platform.|https://github.com/grafana/grafana                   |
 |Loki                 |A log aggregation system designed to store and query logs.           |https://github.com/grafana/loki                      |
@@ -69,6 +70,7 @@ the cardano-node version in use.
 |[single_pool_binary](./testnets/single_pool_binary/)                |1 pool                     |Binary          |The smallest testnet, a single pool.                                               |
 |[simple_network_source](./testnets/simple_network_source/)          |3 pools                    |Source          |Like simple_network_binary, but cardano-node is built from source.                 |
 |[simple_mixed_nodes_source](./testnets/simple_mixed_nodes_source/)  |3 pools + 2 Amaru nodes    |Source          |cardano-node and Amaru nodes running side by side.                                 |
+|[simple_mixed_dingo](./testnets/simple_mixed_dingo/)                |6 pools                    |Source          |cardano-node and dingo pools alternating in a ring, with peer sharing and ledger peers.|
 |[simple_mixed_consensus](./testnets/simple_mixed_consensus/)        |12 pools                   |Source          |A mixture of nodes running in Praos- or Genesis-mode, in-memory and disk UTXO HD.  |
 |[global_network](./testnets/global_network/)                        |6 pools, 24 nodes          |Source          |Block producers and relays spread across simulated regions, mixed node versions.   |
 |[global_network_mixed_nodes](./testnets/global_network_mixed_nodes/)|6 pools, 24 nodes + 2 Amaru|Source          |Global topology with both cardano-node and Amaru, starts with 4 epochs of blocks.  |

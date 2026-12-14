@@ -1,0 +1,90 @@
+ARG BASE_IMAGE=cardano-ignite-base
+ARG TESTNET_BUILDER_IMAGE=scratch
+# The Go builder image that dingo's own Dockerfile pins
+ARG GO_BUILDER_IMAGE=ghcr.io/blinklabs-io/go:1.27.4-1@sha256:53a984fecb32c7da136bf0a9cf1d36f4cb4ee45f928cfb61bc9ef8623728537f
+
+FROM ${TESTNET_BUILDER_IMAGE} AS testnet_builder
+
+#---------------------------------------------------------------------
+
+FROM ${GO_BUILDER_IMAGE} AS build
+
+# dingo
+
+ARG DINGO_REF="cb29513534fd08efa0e0c383d37f10a2154ad791"
+ARG DINGO_REPO="https://github.com/karknu/dingo.git"
+
+WORKDIR /usr/local/src
+RUN git init dingo
+
+WORKDIR /usr/local/src/dingo
+# DINGO_REF is a tag or a full commit SHA. A branch would be fetched once and
+# then served from the layer cache after it moves.
+RUN if ! expr "${DINGO_REF}" : '[0-9a-f]\{40\}$' >/dev/null; then \
+      tag="$(git ls-remote --tags ${DINGO_REPO} "refs/tags/${DINGO_REF}")" || exit 1; \
+      if [ -z "${tag}" ]; then \
+        echo "DINGO_REF must be a tag or a full commit SHA, not '${DINGO_REF}'." >&2; \
+        echo "For a branch use the SHA from: git ls-remote ${DINGO_REPO} <branch>" >&2; \
+        exit 1; \
+      fi; \
+    fi && \
+    git fetch --depth 1 ${DINGO_REPO} ${DINGO_REF} && \
+    git checkout FETCH_HEAD && \
+    git rev-parse HEAD > /usr/local/src/dingo.rev && \
+    echo "dingo ${DINGO_REF}: $(cat /usr/local/src/dingo.rev)"
+
+# A static binary (CGO_ENABLED=0 in dingo's Makefile)
+RUN make dingo && \
+    ./dingo --help >/dev/null
+
+#---------------------------------------------------------------------
+
+FROM ${BASE_IMAGE} AS main
+
+ENV TZ="UTC"
+RUN ln -snf /usr/share/zoneinfo/${TZ} /etc/localtime && \
+    echo ${TZ} > /etc/timezone
+
+RUN apt update && \
+    apt install -y --no-install-recommends \
+        doas \
+        postgresql-client && \
+    rm -rf /var/lib/apt/lists/*
+
+# dingo
+
+COPY --from=build --chown=root:root /usr/local/src/dingo/dingo /usr/local/bin/dingo
+
+# user and group
+
+RUN groupadd --gid 10000 cardano && \
+    useradd --comment 'cardano' --create-home --gid 10000 --password '!' --shell '/bin/bash' --uid 10000 cardano
+
+# The same layout as the cardano-node image, so the testnet volumes and
+# scripts work unchanged
+
+RUN install --directory --owner=root --group=root --mode=0755 /opt/cardano-node && \
+    install --directory --owner=cardano --group=cardano --mode=0750 /opt/cardano-node/config && \
+    install --directory --owner=cardano --group=cardano --mode=0750 /opt/cardano-node/data && \
+    install --directory --owner=cardano --group=cardano --mode=0750 /opt/cardano-node/log && \
+    install --directory --owner=cardano --group=cardano --mode=0750 /opt/cardano-node/pools
+
+COPY --from=testnet_builder --chown=cardano:cardano /tmp/testnet/pools /opt/cardano-node/pools
+COPY --from=testnet_builder --chown=cardano:cardano /tmp/testnet/utxos /opt/cardano-node/utxos
+COPY --from=build --chown=cardano:cardano /usr/local/src/dingo.rev /opt/cardano-node/git-rev
+
+# Permit cardano user to run commands 'ip' and 'tc' as root
+RUN echo 'permit setenv { PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin:/usr/local/sbin } :cardano' >> /etc/doas.conf
+RUN echo 'permit nopass cardano as root cmd ip' >> /etc/doas.conf
+RUN echo 'permit nopass cardano as root cmd tc' >> /etc/doas.conf
+
+COPY cardano-node/scripts/localroot_edges.sh /
+COPY scripts/node_routes.sh /
+RUN chmod 0755 /*.sh
+
+COPY dingo/cmd.sh /
+RUN chmod 0755 /cmd.sh
+
+USER cardano
+
+CMD ["/cmd.sh"]

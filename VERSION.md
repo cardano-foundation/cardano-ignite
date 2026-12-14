@@ -13,6 +13,7 @@ This list outlines all software versions used in the Cardano Ignite project.
 |Cardano TX Generator|Source       |[11.1.3](https://github.com/IntersectMBO/cardano-node/releases/tag/11.1.3)                    |
 |CoreDNS             |Image        |[1.15.0](https://hub.docker.com/layers/coredns/coredns/1.15.0)                                |
 |Debian              |Image        |[stable-20261123-slim](https://hub.docker.com/layers/library/debian/stable-slim)              |
+|Dingo               |Source       |[cb29513](https://github.com/karknu/dingo/commit/cb29513534fd08efa0e0c383d37f10a2154ad791)    |
 |Grafana             |Image        |[13.3.2](https://hub.docker.com/layers/grafana/grafana/13.3.2)                                |
 |Jaeger              |Image        |[2.23.0](https://hub.docker.com/layers/jaegertracing/jaeger/2.23.0)                           |
 |Loki                |Image        |[3.7.10](https://hub.docker.com/layers/grafana/loki/3.7.10)                                   |
