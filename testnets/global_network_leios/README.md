@@ -36,7 +36,10 @@ cardano-db-sync, which that release does not pin.
 
 - **Pools**: 6 (each: 1 block producer + 2 relays + 1 private relay)
 - **Regions**: NA, EU, AS (macvlan VLANs + per-region gateways)
-- **Load**: tx-generator (`c2`, `optional` profile) -> each pool's private relay (`pNr3`)
+- **Load**: one tx generator per region (`c2` NA, `c3` EU, `c4` AS, `optional` profile),
+  each sending a third of the load. In `plain` mode each submits directly to its
+  region's private relays (`pNr3`); in `firehose` mode it submits to its own node
+  and reaches the relays via `EXTRA_LOCALROOTS`.
 - **Voting**: each pool gets a BLS key registered as `blsKey` in the Shelley
   genesis; block producers run with `--shelley-bls-key`
 
@@ -48,6 +51,23 @@ make up-all testnet=global_network_leios
 ```
 
 ## Benchmarking Knobs
+
+`TX_GEN_MODE` picks the load generator for `c2`–`c4`: `plain` (default, legacy
+tx-generator at a fixed rate) or `firehose` (tx-firehose cycling through
+`FIREHOSE_PHASES`: three 20 min phases at 2/6/12 tps per generator, the last sized
+to overload the EBs with half of them discarded, so the mempools fill). EBs are capped at 1 MiB by
+`maxEndorserBlockTxsSize` in `testnet.yaml`, and filled with ~1.2 KB txs
+(`FIREHOSE_PAD_BYTES`) so the tx count stays within what the workstation can handle. tx-firehose tags each generator's txs with a metadata colour:
+`c2` `ff0000`, `c3` `00c000`, `c4` `0060ff`:
+
+```
+TX_GEN_MODE=firehose make up-all testnet=global_network_leios
+```
+
+`FIREHOSE_PAD_BYTES` (default `950`) pads each tx-firehose tx with that many
+bytes of metadata on top of the ~250 byte 1-in/1-out tx: `950` gives ~1.2 KB,
+`1250` ~1.5 KB (mainnet mean is 1-2 KB); the phase rates assume `950`. Recorded
+in `.env.tmp` like `TX_GEN_MODE`.
 
 `TX_SUBMISSION_LOGIC_VERSION` picks the tx-submission logic (`1` or `2`,
 default `2`, as on the Leios testnet) for every node, via `env_{na,eu,as}.base`:

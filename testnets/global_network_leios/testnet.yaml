@@ -30,10 +30,13 @@ protocolParams:
 
 --- # Optional Conway / Dijkstra Genesis Overide
 # genesis-cli.py merges this document into BOTH conway-genesis.json and
-# dijkstra-genesis.json. The Leios EB tx budget lives in the Dijkstra genesis;
-# the tool's 1 MB default is too large to handle, so cap EBs at 256 KiB.
-# ConwayGenesis ignores the extra key.
-maxEndorserBlockTxsSize: 262144
+# dijkstra-genesis.json. The Leios EB tx budget lives in the Dijkstra genesis:
+# 1 MiB, filled with ~1.2 KB txs (FIREHOSE_PAD_BYTES, default 950) to keep the tx
+# count the workstation can handle. The reference list (~38 bytes per tx) is
+# capped at 100000 bytes, not the default 40000 (~1050 txs), so the byte budget
+# binds first. ConwayGenesis ignores the extra keys.
+maxEndorserBlockTxsSize: 1048576
+maxEndorserBlockReferencesSize: 100000
 
 --- # Optional Node Config Overide
 # Leios runs in the Dijkstra era. This doc mirrors the Leios node config from

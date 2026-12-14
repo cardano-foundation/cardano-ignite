@@ -492,7 +492,16 @@ canary_tx() {
 }
 
 tx_generator() {
-    /tx-generator.sh >/dev/null 2>&1
+    # TX_GEN_MODE selects the load generator: "firehose" -> tx-firehose,
+    # anything else (default) -> the legacy tx-generator.
+    case "${TX_GEN_MODE,,}" in
+        firehose)
+            /tx-firehose.sh
+            ;;
+        *)
+            /tx-generator.sh >/dev/null 2>&1
+            ;;
+    esac
 }
 
 config_pgpass() {

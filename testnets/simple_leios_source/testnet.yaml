@@ -28,7 +28,12 @@ protocolParams:
 
 --- # Optional Alonzo Genesis Overide
 
---- # Optional Conway Genesis Overide
+--- # Optional Conway / Dijkstra Genesis Overide
+# Merged into both conway-genesis.json and dijkstra-genesis.json; ConwayGenesis
+# ignores the extra key. Caps the EB reference list (~38 bytes per tx) at
+# 100000 bytes instead of 40000, so small txs don't hit it before the 260000
+# byte tx budget does.
+maxEndorserBlockReferencesSize: 100000
 
 --- # Optional Node Config Overide
 # Mirrors the official Leios testnet node config

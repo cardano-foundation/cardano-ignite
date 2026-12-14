@@ -155,6 +155,12 @@ testnets/%/.env.tmp: TESTNET
 	&& if [ "$${TX_SUBMISSION_LOGIC_VERSION+set}" = "set" ]; then \
 		echo "TX_SUBMISSION_LOGIC_VERSION=$${TX_SUBMISSION_LOGIC_VERSION}" >> testnets/$*/.env.tmp; \
 	fi \
+	&& if [ "$${TX_GEN_MODE+set}" = "set" ]; then \
+		echo "TX_GEN_MODE=$${TX_GEN_MODE}" >> testnets/$*/.env.tmp; \
+	fi \
+	&& if [ "$${FIREHOSE_PAD_BYTES+set}" = "set" ]; then \
+		echo "FIREHOSE_PAD_BYTES=$${FIREHOSE_PAD_BYTES}" >> testnets/$*/.env.tmp; \
+	fi \
 	&& if [ "$${MEMPOOL_MONITOR_INTERVAL+set}" = "set" ]; then \
 		echo "MEMPOOL_MONITOR_INTERVAL=$${MEMPOOL_MONITOR_INTERVAL}" >> testnets/$*/.env.tmp; \
 	fi
