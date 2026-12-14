@@ -11,6 +11,7 @@ DB_SIDECAR_DATABASE="${DB_SIDECAR_DATABASE:-sidecar}"
 DB_SIDECAR_USERNAME="${DB_SIDECAR_USERNAME:-sidecar}"
 POOLS="${POOLS:-}"
 PORT="${PORT:-3001}"
+PING_TIMEOUT="${PING_TIMEOUT:-10}"
 PSQL_CMD="/usr/bin/psql --host ${DB_HOST} --dbname ${DB_SIDECAR_DATABASE} --user ${DB_SIDECAR_USERNAME}"
 TOPOLOGY="${TOPOLOGY:-simple}"
 
@@ -18,11 +19,13 @@ TOPOLOGY="${TOPOLOGY:-simple}"
 TABLE_CREATION=$(cat <<EOF
 CREATE TABLE IF NOT EXISTS node_tips (
     pool_id VARCHAR PRIMARY KEY,
-    hash CHAR(64) NULL,
+    hash TEXT NULL,
     block BIGINT NULL,
     slot BIGINT NULL,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+-- A table made by an older sidecar has CHAR(64)
+ALTER TABLE node_tips ALTER COLUMN hash TYPE TEXT;
 EOF
 )
 
@@ -50,9 +53,8 @@ query_node_tips() {
                 host="p${i}.example"
             fi
 
-            output=$(cardano-cli ping -j --network-magic 42 --mode tip --quiet -c1 "${host}:${PORT}")
-
-            if [ $? -eq 0 ] && tip_data=$(echo "$output" | jq -r '.hash + " " + (.blockNo|tostring) + " " + (.slotNo|tostring)' 2>/dev/null); then
+            if output=$(timeout "${PING_TIMEOUT}" cardano-cli ping -j --network-magic 42 --mode tip --quiet -c1 "${host}:${PORT}") &&
+                tip_data=$(echo "$output" | jq -r '.hash + " " + (.blockNo|tostring) + " " + (.slotNo|tostring)' 2>/dev/null); then
                 echo "${tip_data}" > "${temp_dir}/pool_${i}"
             else
                 touch "${temp_dir}/failed_${i}"
@@ -125,7 +127,8 @@ updated_at = CURRENT_TIMESTAMP;
 EOF
         )
 
-        ${PSQL_CMD} <<<"$sql"
+        # A failed update is retried in the next cycle
+        ${PSQL_CMD} <<<"$sql" || echo "Failed to update node_tips" >&2
     fi
 
     rm -rf "${temp_dir}"

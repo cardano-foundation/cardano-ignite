@@ -57,6 +57,12 @@ LOKI_URL="${LOKI_URL:-http://loki.example:3100/loki/api/v1/query_range}"
 LOKI_LIMIT="${LOKI_LIMIT:-1000}"
 LOKI_QUERY='{container_name=~"p[0-9]+(bp|r[0-9])?|(c[0-9]+)"} | json | data_kind=~"(TraceAddBlockEvent\\.)?(AddedToCurrentChain|SwitchedToAFork)"'
 
+# Longest window collected in one cycle, in seconds
+MAX_WINDOW="${MAX_WINDOW:-3600}"
+
+# Genesis published by the synth, for the slot length
+SHELLEY_GENESIS_JSON="${SHELLEY_GENESIS_JSON:-/opt/synth/pools/1/configs/shelley-genesis.json}"
+
 # Simple logger
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >&2; }
 
@@ -68,6 +74,12 @@ while [ ! -f /opt/synth/start_time.unix_epoch ]; do
     sleep 1
 done
 SYSTEM_START_UNIX=$(cat /opt/synth/start_time.unix_epoch)
+
+# The synth copies the genesis after it writes the start time
+until SLOT_LENGTH=$(jq -er '.slotLength | numbers' "$SHELLEY_GENESIS_JSON" 2>/dev/null); do
+    log "Waiting for the genesis..."
+    sleep 1
+done
 
 # ----------------------------------------------------------------------
 # Ensure the target table exists (now with a `region` column)
@@ -86,24 +98,22 @@ psql -h "$DB_HOST" -U "$DB_SIDECAR_USERNAME" -d "$DB_SIDECAR_DATABASE" -c "
     );
 " >/dev/null
 
-# ----------------------------------------------------------------------
-# Main collection loop
-# ----------------------------------------------------------------------
-PREV_END=""
-while true; do
-    log "Starting data extraction cycle..."
+LOGS=$(mktemp)
+PAGE=$(mktemp)
+trap 'rm -f "$LOGS" "$PAGE"' EXIT
 
-    # ------------------------------------------------------------------
-    # Time window in nanoseconds, up to now. It starts 60 s before the
-    # previous window's end, as lines can reach Loki late, so a slow cycle
-    # leaves no gap. The first window starts 2 minutes back.
-    # ------------------------------------------------------------------
-    END=$(date +%s)000000000
-    if [[ -n "$PREV_END" ]]; then
-        START=$(( PREV_END - 60000000000 ))
-    else
-        START=$(date -d '2 minutes ago' +%s)000000000
-    fi
+# Regions of the hosts resolved so far
+declare -A REGIONS=()
+
+# ----------------------------------------------------------------------
+# Collect the block adoptions of one time window (nanoseconds).
+# Fails when Loki or the database cannot be used.
+# ----------------------------------------------------------------------
+collect_window() {
+    local start=$1
+    local end=$2
+    local page_start count last line host timestamp blockNo hash slotNo
+    local ip region added_time_float forged_time delay_float status error
 
     # ------------------------------------------------------------------
     # Pull matching logs from Loki. Loki returns at most LOKI_LIMIT lines
@@ -112,48 +122,50 @@ while true; do
     # timestamp; the lines repeated there are dropped by ON CONFLICT below.
     # ------------------------------------------------------------------
     log "Querying Loki..."
-    LOGS=$(mktemp)
-    PAGE=$(mktemp)
-    page_start=$START
+    : > "$LOGS"
+    page_start=$start
     while true; do
-        curl -s -G \
+        curl -s --fail --connect-timeout 5 --max-time 60 -G \
             "$LOKI_URL" \
             --data-urlencode "query=$LOKI_QUERY" \
             --data-urlencode "start=$page_start" \
-            --data-urlencode "end=$END" \
+            --data-urlencode "end=$end" \
             --data-urlencode "limit=$LOKI_LIMIT" \
-            --data-urlencode "direction=forward" > "$PAGE"
+            --data-urlencode "direction=forward" > "$PAGE" || return 1
+        # A line that does not have the expected shape is skipped
         jq -r '
-                .data.result[]?.values[]? | .[1] | fromjson as $log |
-                ($log.data.newSuffixSelectView // $log.data.newTipSelectView // {}) as $selectView |
-                ($log.data.newtip // "") as $newtip |
-                ($selectView.blockNo // $selectView.chainLength) as $blockNo |
-                ($selectView.slotNo // ($newtip | split("@")[1]? | tonumber?)) as $slotNo |
-                ($newtip | split("@")) as $tipParts |
-                ($tipParts[0] // null) as $hash |
-                select(
-                    ($log.host != null) and
-                    ($log.at != null) and
-                    ($blockNo != null) and
-                    ($slotNo != null) and
-                    ($hash != null) and
-                    ($hash != "")
-                ) |
-                [
-                    $log.host,                   # short host name (e.g. p1r1)
-                    $log.at,                     # timestamp string
-                    ($blockNo | tostring),
-                    $hash,
-                    ($slotNo | tostring)
-                ] | @tsv
-            ' "$PAGE" >> "$LOGS"
+                .data.result[]?.values[]? | try (
+                    (.[1] | fromjson) as $log |
+                    ($log.data.newSuffixSelectView // $log.data.newTipSelectView // {}) as $selectView |
+                    ($log.data.newtip // "") as $newtip |
+                    ($selectView.blockNo // $selectView.chainLength) as $blockNo |
+                    ($selectView.slotNo // ($newtip | split("@")[1]? | tonumber?)) as $slotNo |
+                    ($newtip | split("@")) as $tipParts |
+                    ($tipParts[0] // null) as $hash |
+                    select(
+                        ($log.host != null) and
+                        ($log.at != null) and
+                        ($blockNo != null) and
+                        ($slotNo != null) and
+                        ($hash != null) and
+                        ($hash != "")
+                    ) |
+                    [
+                        $log.host,                   # short host name (e.g. p1r1)
+                        $log.at,                     # timestamp string
+                        ($blockNo | tostring),
+                        $hash,
+                        ($slotNo | tostring)
+                    ] | @tsv
+                ) catch empty
+            ' "$PAGE" >> "$LOGS" || return 1
 
-        count=$(jq '[.data.result[]?.values[]?] | length' "$PAGE")
+        count=$(jq '[.data.result[]?.values[]?] | length' "$PAGE") || return 1
         if (( count < LOKI_LIMIT )); then
             break
         fi
         # Nanosecond timestamps all have 19 digits, so the string max is the latest
-        last=$(jq -r '[.data.result[]?.values[]?[0]] | max' "$PAGE")
+        last=$(jq -r '[.data.result[]?.values[]?[0]] | max' "$PAGE") || return 1
         if (( last > page_start )); then
             page_start=$last
         else
@@ -161,7 +173,6 @@ while true; do
         fi
         log "Page full ($count lines), continuing from $page_start"
     done
-    rm -f "$PAGE"
 
     # ------------------------------------------------------------------
     # Process each CSV line and insert into PostgreSQL
@@ -171,71 +182,88 @@ while true; do
         [[ -z "$line" ]] && continue   # skip empty lines
 
         # ------------------------------------------------------------------
-        # Parse the CSV line produced by jq
+        # Parse the CSV line produced by jq. The timestamp is ISO-8601.
         # ------------------------------------------------------------------
         IFS=$'\t' read -r host timestamp blockNo hash slotNo <<< "$line"
 
-        if [[ -z "$host" || -z "$timestamp" || -z "$blockNo" || -z "$hash" || -z "$slotNo" ]]; then
+        if [[ -z "$host" || -z "$timestamp" || -z "$hash" || ! "$blockNo" =~ ^[0-9]+$ || ! "$slotNo" =~ ^[0-9]+$ ]] ||
+            ! added_time_float=$(date -u -d "$timestamp" +%s.%3N 2>/dev/null); then
             log "WARN: Skipping malformed block adoption row: $line"
             continue
         fi
-
-        # ------------------------------------------------------------------
-        # Resolve short host name to an IP address
-        # ------------------------------------------------------------------
-        ip=$(resolve_ip "$host")
-        if [[ -z "$ip" ]]; then
-            log "WARN: Could not resolve IP for host '$host' - region set to 'Unknown'"
-            region="Unknown"
-        else
-            region=$(get_region "$ip")
-        fi
-
-        # ------------------------------------------------------------------
-        # Normalise the timestamp (Loki returns ISO-8601)
-        # ------------------------------------------------------------------
         timestamp="${timestamp%Z}+00"   # ensure UTC offset
 
-        if [[ "$timestamp" == *.* ]]; then
-            seconds_part="${timestamp%%.*}"
-            milliseconds_part="${timestamp#*.}"
-            milliseconds_part="${milliseconds_part:0:3}"   # keep ms precision
-        else
-            seconds_part="$timestamp"
-            milliseconds_part="000"
+        # ------------------------------------------------------------------
+        # Resolve short host name to an IP address, once per host
+        # ------------------------------------------------------------------
+        region="${REGIONS[$host]:-}"
+        if [[ -z "$region" ]]; then
+            ip=$(resolve_ip "$host")
+            if [[ -z "$ip" ]]; then
+                log "WARN: Could not resolve IP for host '$host' - region set to 'Unknown'"
+                region="Unknown"
+            else
+                region=$(get_region "$ip")
+                REGIONS[$host]="$region"
+            fi
         fi
 
-        seconds_unix=$(date -d "$seconds_part" +%s)
-        added_time_float=$(awk -v sec="$seconds_unix" -v ms="$milliseconds_part" '
-            BEGIN { printf "%.3f\n", sec + ms/1000 }
-        ')
-
         # ------------------------------------------------------------------
-        # Compute forged time and delay (unchanged from original script)
+        # Compute forged time and delay
         # ------------------------------------------------------------------
-        forged_time=$(( SYSTEM_START_UNIX + slotNo ))   # seconds since epoch
-        delay_float=$(awk -v added="$added_time_float" -v forged="$forged_time" '
-            BEGIN { printf "%.3f\n", added - forged }
+        read -r forged_time delay_float < <(awk -v added="$added_time_float" -v start="$SYSTEM_START_UNIX" \
+            -v slot="$slotNo" -v len="$SLOT_LENGTH" '
+            BEGIN { forged = start + slot * len; printf "%.3f %.3f\n", forged, added - forged }
         ')
 
         # ------------------------------------------------------------------
         # Insert (or ignore on conflict)
         # ------------------------------------------------------------------
-        psql -h "$DB_HOST" -U "$DB_SIDECAR_USERNAME" -d "$DB_SIDECAR_DATABASE" -c "
+        status=0
+        error=$(psql -v VERBOSITY=sqlstate -h "$DB_HOST" -U "$DB_SIDECAR_USERNAME" -d "$DB_SIDECAR_DATABASE" -c "
             INSERT INTO block_adoption
                 (host, region, timestamp, blockNo, slotNo, forgedTime, hash, delay)
             VALUES
                 ('$host', '$region', '$timestamp', $blockNo, $slotNo,
                  to_timestamp($forged_time), '$hash', $delay_float)
             ON CONFLICT (host, timestamp, hash) DO NOTHING;
-        " >/dev/null
+        " 2>&1 >/dev/null) || status=$?
+        if (( status == 1 )) && [[ "$error" =~ ^ERROR:\ +2[23] ]]; then
+            # SQLSTATE class 22 and 23, the row itself is bad
+            log "WARN: Skipping rejected block adoption row ($error): $line"
+        elif (( status != 0 )); then
+            log "WARN: Insert failed: $error"
+            return 1
+        fi
     done < "$LOGS"
+}
+
+# ----------------------------------------------------------------------
+# Main collection loop
+# ----------------------------------------------------------------------
+# The first window starts 2 minutes back
+PREV_END=$(date -d '1 minute ago' +%s)000000000
+while true; do
+    log "Starting data extraction cycle..."
 
     # ------------------------------------------------------------------
-    # Clean up
+    # Time window in nanoseconds, up to now. It starts 60 s before the
+    # previous window's end, as lines can reach Loki late, so a slow cycle
+    # leaves no gap. A failed window is collected again in the next cycle,
+    # up to MAX_WINDOW back.
     # ------------------------------------------------------------------
-    rm -f "$LOGS"
-    PREV_END=$END
+    END=$(date +%s)000000000
+    START=$(( PREV_END - 60000000000 ))
+    if (( END - START > MAX_WINDOW * 1000000000 )); then
+        START=$(( END - MAX_WINDOW * 1000000000 ))
+        log "WARN: Window limited to $MAX_WINDOW s, older block adoptions are dropped"
+    fi
+
+    if collect_window "$START" "$END"; then
+        PREV_END=$END
+    else
+        log "WARN: Collection failed, retrying this window in the next cycle"
+    fi
 
     log "Sleeping for 60 seconds..."
     sleep 60
