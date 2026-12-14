@@ -1,0 +1,272 @@
+---
+
+x-base: &base
+  restart: unless-stopped
+  # Allows io_uring, which Docker's default seccomp profile blocks. Needed for
+  # LEDGER_DB_BACKEND=V2LSM (the blockio-uring-based LSM ledger backend); a
+  # no-op for nodes using V1LMDB/V2InMemory. See cardano-node/seccomp-io_uring.json.
+  security_opt:
+    - "seccomp=../../cardano-node/seccomp-io_uring.json"
+  logging:
+    driver: "loki"
+    options:
+      mode: non-blocking
+      loki-url: "http://127.0.0.1:3100/loki/api/v1/push"
+      loki-retries: "5"
+
+x-cardano_node_leios: &cardano_node_leios
+  image: ${testnet}-leios-prof${PROFILING:-0}:latest
+  build:
+    context: "../../"
+    dockerfile: "cardano-node/Dockerfile.source"
+    args:
+      # Leios node: IntersectMBO/cardano-node @ leios-main (commit e03416909 ==
+      # 11.3.0.164), the rev pinned by ouroboros-leios tag rc-2026w49a (4ee73a9df).
+      CARDANO_NODE_REF: "e03416909feecf583004640c7b914b40f780f95c"
+      # Leios CLI pinned by this node's cabal.project.
+      CARDANO_CLI_REPO: "https://github.com/IntersectMBO/cardano-cli.git"
+      CARDANO_CLI_REF: "d024db5cfb142d60a4a6229a3c1a15c2f5319339"
+      TESTNET_BUILDER_IMAGE: ${TESTNET_BUILDER_IMAGE}
+      HASKELL_BUILDER_IMAGE: ${HASKELL_BUILDER_IMAGE}
+      PROFILING: ${PROFILING:-}
+
+# Build args for this testnet's testnet_builder image ('make build' passes them
+# to testnet-generation-tool/Dockerfile). Genesis is generated with the Leios
+# cardano-cli so every pool gets a BLS voting key registered as blsKey.
+x-testnet_builder:
+  args:
+    # karknu/leios-main
+    TESTNET_GENERATION_TOOL_VERSION: "17ebea9c4e200ee3d22abc173ebbeb382e7f709f"
+    GENESIS_CARDANO_NODE_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w49a/cardano-node-leios-x86_64-linux.tar.gz"
+    GENESIS_CARDANO_NODE_SHA256_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w49a/cardano-node-leios-x86_64-linux.sha256"
+
+x-env: &env
+  POOL_ID: "0" # Placeholder required for override
+  SYSTEM_START: ${SYSTEM_START:-}
+  NO_INTERPOOL_LOCALROOTS: ${NO_INTERPOOL_LOCALROOTS:-false}
+  PROFILING: ${PROFILING:-}
+  SHUTDOWN_ON_BLOCK: ${SHUTDOWN_ON_BLOCK:-}
+  TX_SUBMISSION_LOGIC_VERSION: ${TX_SUBMISSION_LOGIC_VERSION:-2}
+
+services:
+  p1:
+    <<: [*base, *cardano_node_leios]
+    container_name: p1
+    hostname: p1.example
+    volumes:
+      - p1:/opt/cardano-node/data
+      - synth:/opt/synth:ro
+    environment:
+      <<: *env
+      POOL_ID: "1"
+    profiles: [build, core, pools]
+
+  p2:
+    <<: [*base, *cardano_node_leios]
+    container_name: p2
+    hostname: p2.example
+    volumes:
+      - p2:/opt/cardano-node/data
+      - synth:/opt/synth:ro
+    environment:
+      <<: *env
+      POOL_ID: "2"
+      PEER_SHARING: "false"
+    profiles: [build, core, pools]
+
+  p3:
+    <<: [*base, *cardano_node_leios]
+    container_name: p3
+    hostname: p3.example
+    volumes:
+      - p3:/opt/cardano-node/data
+      - synth:/opt/synth:ro
+    environment:
+      <<: *env
+      POOL_ID: "3"
+    profiles: [build, core, pools]
+
+  sidecar:
+    image: ${testnet}_sidecar:latest
+    container_name: sidecar
+    hostname: sidecar.example
+    restart: unless-stopped
+    build:
+      context: "../../"
+      dockerfile: "sidecar/Dockerfile"
+      args:
+        # The release cardano-cli cannot ping Leios nodes; use the Leios one.
+        CARDANO_CLI_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w49a/cardano-node-leios-x86_64-linux.tar.gz"
+        CARDANO_CLI_SHA256_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w49a/cardano-node-leios-x86_64-linux.sha256"
+    environment:
+      POOLS: "3"
+      LEIOS: "true"
+    volumes:
+      - synth:/opt/synth:ro
+    profiles: [build, core]
+
+  synth:
+    image: ${testnet}_db-synthesizer:latest
+    container_name: synth
+    restart: no
+    environment:
+      SYSTEM_START: ${SYSTEM_START:-}
+      # Hardcoded to 0: the db-synthesizer is not Leios/Dijkstra-aware. If it ran
+      # (PRE_EPOCHS > 0) it would fail to synthesize the chain, so it must never run.
+      PRE_EPOCHS: "0"
+    volumes:
+      - synth:/opt/cardano-node/data
+    build:
+      context: "../../"
+      dockerfile: "db-synthesizer/Dockerfile"
+      target: "light"
+    profiles: [build, core, mgmt]
+
+  # Client / observer node
+  c1:
+    <<: [*base, *cardano_node_leios]
+    container_name: c1
+    hostname: c1.example
+    volumes:
+      - c1:/opt/cardano-node
+      - synth:/opt/synth:ro
+    environment:
+      POOL_ID: "1"
+      TYPE: "client"
+      SYSTEM_START: ${SYSTEM_START:-}
+      TX_SUBMISSION_LOGIC_VERSION: ${TX_SUBMISSION_LOGIC_VERSION:-2}
+    profiles: [build, core]
+
+  # TX generator
+  c2:
+    <<: [*base, *cardano_node_leios]
+    container_name: c2
+    hostname: c2.example
+    volumes:
+      - c2:/opt/cardano-node
+      - synth:/opt/synth:ro
+    environment:
+      POOL_ID: "1"
+      TYPE: "txg"
+      TX_GEN_MODE: "plain"
+      TPS: "50"
+      NETWORK_MAGIC: "42"
+      LEDGER_DB_BACKEND: "V2LSM"
+      SYSTEM_START: ${SYSTEM_START:-}
+      TX_SUBMISSION_LOGIC_VERSION: ${TX_SUBMISSION_LOGIC_VERSION:-2}
+    profiles: [build, optional]
+
+  # PostgreSQL Database (used by sidecar for the node graph / convergence helpers)
+  db:
+    image: postgresql:latest
+    container_name: db
+    hostname: db.example
+    restart: unless-stopped
+    volumes:
+      - db:/opt/postgresql
+    build:
+      context: "../../"
+      dockerfile: "postgresql/Dockerfile"
+    ports:
+      - "${PSQL_HOST:-127.0.0.1}:${PSQL_PORT:-5432}:5432"
+    profiles: [build, core]
+
+  # Leios/Dijkstra-aware cardano-db-sync, built from source (tag leios-w49, built
+  # against cardano-node 2d43d1c55, leios-main's parent).
+  # Distinct image tag so it does not clobber the shared binary `cardano-db-sync:latest`
+  # other testnets use.
+  dbsync:
+    image: ${testnet}-cardano-db-sync:latest
+    container_name: dbsync
+    hostname: dbsync.example
+    restart: unless-stopped
+    volumes:
+      - dbsync:/opt/cardano-db-sync
+      - c1:/opt/cardano-node
+    environment:
+      DB_HOST: "db.example"
+    build:
+      context: "../../"
+      dockerfile: "cardano-db-sync/Dockerfile.source"
+      args:
+        # Branch jl/leios-w49: replays certified EBs (the leios-w49 tag does not).
+        CARDANO_DB_SYNC_REF: "a292ffa83771dc130bc709cb56a1d4a733b6016a"
+        HASKELL_BUILDER_IMAGE: ${HASKELL_BUILDER_IMAGE}
+    depends_on:
+      db:
+        condition: service_started
+    profiles: [build, core]
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: prometheus
+    hostname: prometheus.example
+    restart: unless-stopped
+    volumes:
+      - prometheus:/prometheus
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./prometheus/rules.yml:/etc/prometheus/rules.yml
+    depends_on:
+      blackbox:
+        condition: service_started
+    profiles: [build, core]
+
+  blackbox:
+    image: quay.io/prometheus/blackbox-exporter:v0.29.1
+    container_name: blackbox
+    hostname: blackbox.example
+    restart: unless-stopped
+    command: --config.file=/etc/blackbox_exporter/blackbox.yml
+    volumes:
+      - ../../blackbox:/etc/blackbox_exporter/
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    profiles: [build, core]
+
+  loki:
+    image: grafana/loki:3.7.10
+    container_name: loki
+    hostname: loki.example
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+      - "${LOKI_HOST:-127.0.0.1}:${LOKI_PORT:-3100}:3100"
+    volumes:
+      - loki:/loki
+    profiles: [build, core]
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    container_name: grafana
+    hostname: grafana.example
+    restart: unless-stopped
+    ports:
+      - "${GRAFANA_HOST:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana:/var/lib/grafana
+      - ../../grafana/provisioning:/etc/grafana/provisioning
+      # Leios-only dashboards (hard guard): mount the leios dashboards DIRECTORY over the
+      # committed (empty) dashboards/leios/ placeholder. Other testnets share grafana/provisioning
+      # and see only the empty placeholder, so they load no Leios dashboard. Mounting a directory
+      # onto an existing target (not a single file into the dir) avoids Docker creating a stray
+      # mount-point file in the shared provisioning dir. The provider loads *.json recursively.
+      - ../../grafana/leios:/etc/grafana/provisioning/dashboards/leios:ro
+    environment:
+      GF_SECURITY_ADMIN_USER: cardano
+      GF_SECURITY_ADMIN_PASSWORD: cardano
+      GF_FEATURE_TOGGLES_splashScreen: "false"
+    profiles: [build, core]
+
+volumes:
+  p1:
+  p2:
+  p3:
+  c1:
+  c2:
+  db:
+  dbsync:
+  prometheus:
+  loki:
+  grafana:
+  synth:

@@ -32,6 +32,7 @@ SYSTEM_START="${SYSTEM_START:-$(date -d "@$(( ( $(date +%s) / 180 ) * 180 ))" +%
 TYPE="${TYPE:-bprelay}"
 USE_LEDGER_AFTER_SLOT="${USE_LEDGER_AFTER_SLOT:-0}"
 TX_SUBMISSION_LOGIC_VERSION="${TX_SUBMISSION_LOGIC_VERSION:-1}"
+MEMPOOL_MONITOR_INTERVAL="${MEMPOOL_MONITOR_INTERVAL:-}"
 
 # A static node only talks to its EXTRA_LOCALROOTS: no ledger peers, no peer sharing
 if [[ "${STATIC_LOCALROOTS}" == "true" ]]; then
@@ -101,8 +102,8 @@ verify_environment_variables() {
 }
 
 config_config_json() {
-    # .AlonzoGenesisHash, .ByronGenesisHash, .ConwayGenesisHash, .ShelleyGenesisHash
-    jq "del(.AlonzoGenesisHash, .ByronGenesisHash, .ConwayGenesisHash, .ShelleyGenesisHash)" "${CONFIG_JSON}" | write_file "${CONFIG_JSON}"
+    # .AlonzoGenesisHash, .ByronGenesisHash, .ConwayGenesisHash, .DijkstraGenesisHash, .ShelleyGenesisHash
+    jq "del(.AlonzoGenesisHash, .ByronGenesisHash, .ConwayGenesisHash, .DijkstraGenesisHash, .ShelleyGenesisHash)" "${CONFIG_JSON}" | write_file "${CONFIG_JSON}"
 
     # .PeerSharing
     if [ "${PEER_SHARING,,}" = "true" ]; then
@@ -505,6 +506,10 @@ EOF
     chmod 0600 "${PGPASS}"
 }
 
+mempool_monitor() {
+    /mempool-monitor.sh
+}
+
 start_node_exporter() {
     node_exporter >/dev/null 2>&1
 }
@@ -529,6 +534,11 @@ assemble_command() {
         cmd+=(--shelley-operational-certificate ${KEY_PATH}/opcert.cert)
         cmd+=(--shelley-kes-key ${KEY_PATH}/kes.skey)
         cmd+=(--shelley-vrf-key ${KEY_PATH}/vrf.skey)
+        # Leios voting key; only the Leios testnet builder generates it. Without
+        # it the pool holds a keyless committee seat and casts no votes.
+        if [ -f "${KEY_PATH}/bls.skey" ]; then
+            cmd+=(--shelley-bls-key ${KEY_PATH}/bls.skey)
+        fi
     fi
 
     cmd+=(--config ${CONFIG_JSON})
@@ -660,6 +670,9 @@ main() {
     fi
     if [ "${TYPE,,}" = "txg" ]; then
 	tx_generator &
+    fi
+    if [ -n "${MEMPOOL_MONITOR_INTERVAL}" ] && [ "${MEMPOOL_MONITOR_INTERVAL}" != "0" ]; then
+        mempool_monitor &
     fi
     /node_routes.sh
     start_node_exporter &

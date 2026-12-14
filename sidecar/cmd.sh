@@ -8,6 +8,7 @@ PATH="/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"
 
 # Environment variables
 POOLS="${POOLS:-}"
+LEIOS="${LEIOS:-false}"
 DB_ADMIN_DATABASE="${DB_ADMIN_DATABASE:-postgres}"
 DB_ADMIN_PASSWORD="${DB_ADMIN_PASSWORD:-admin}"
 DB_ADMIN_USERNAME="${DB_ADMIN_USERNAME:-admin}"
@@ -137,6 +138,9 @@ main() {
     supervise /opt/scripts/grafana_graph_nodes.sh &
     supervise /opt/scripts/grafana_consensus.sh &
     supervise /opt/scripts/blockperf.sh &
+    if [[ "${LEIOS,,}" == "true" ]]; then
+        supervise /opt/scripts/ebperf.sh &
+    fi
     supervise /opt/scripts/pots.sh
 }
 
