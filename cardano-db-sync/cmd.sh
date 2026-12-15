@@ -63,7 +63,7 @@ get_network_id() {
         NETWORK_ID="${NETWORK_ID:-1}"
     elif [ "${NETWORK,,}" = "preview" ]; then
         NETWORK_ID="${NETWORK_ID:-2}"
-    elif [ "${NETWORK}" = "testnet" ] && [ "${NETWORK_ID}" != "" ]; then
+    elif [ "${NETWORK,,}" = "testnet" ] && [ "${NETWORK_ID}" != "" ]; then
         NETWORK_ID="${NETWORK_ID:-}"
     else
         echo "* Unable to get 'cardano-node' network ID (NETWORK_ID). Exiting..."
@@ -200,6 +200,17 @@ start_process_exporter() {
     process_exporter -procnames cardano-db-sync,process_exporte
 }
 
+# Run an exporter and restart it when it exits
+supervise() {
+    local status
+    while true; do
+        status=0
+        "$@" >/dev/null || status=$?
+        echo "* '$1' exited with status ${status}, restarting in 10 seconds..."
+        sleep 10
+    done
+}
+
 assemble_command() {
     cmd=(exec)
     cmd+=(/usr/local/bin/cardano-db-sync)
@@ -223,7 +234,7 @@ main() {
     create_db_sync_database
     setup_canary &
     create_deferred_indexes &
-    start_process_exporter &
+    supervise start_process_exporter &
     assemble_command
     "${cmd[@]}"
 }

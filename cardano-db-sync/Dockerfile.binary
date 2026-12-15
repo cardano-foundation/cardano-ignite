@@ -3,6 +3,9 @@ FROM ${BASE_IMAGE} AS build
 
 ARG CARDANO_CLI_VERSION="11.2.3.0"
 ARG CARDANO_DB_SYNC_VERSION="13.8.0.0"
+# The commit the tag points to, and GitHub's digest of the release tarball
+ARG CARDANO_DB_SYNC_COMMIT="ccb9c0f4f6168593ec8d8568a6358dbac84d2045"
+ARG CARDANO_DB_SYNC_SHA256="e05754514730bfa626763f9c1e58dff2f9b3e6b2e6a131d238bba69947d65045"
 
 ENV TZ="UTC"
 RUN ln -snf /usr/share/zoneinfo/${TZ} /etc/localtime && \
@@ -22,6 +25,7 @@ RUN install --directory --owner=root --group=root --mode=0755 /usr/local/src/car
 RUN curl --proto '=https' --tlsv1.3 --fail \
         --location https://github.com/IntersectMBO/cardano-db-sync/releases/download/${CARDANO_DB_SYNC_VERSION}/cardano-db-sync-${CARDANO_DB_SYNC_VERSION}-linux-amd64.tar.gz \
         --output /usr/local/src/cardano-db-sync/cardano-db-sync-${CARDANO_DB_SYNC_VERSION}-linux-amd64.tar.gz
+RUN echo "${CARDANO_DB_SYNC_SHA256}  /usr/local/src/cardano-db-sync/cardano-db-sync-${CARDANO_DB_SYNC_VERSION}-linux-amd64.tar.gz" | sha256sum --check
 
 RUN tar --extract --gzip --file=/usr/local/src/cardano-db-sync/cardano-db-sync-${CARDANO_DB_SYNC_VERSION}-linux-amd64.tar.gz --directory=/usr/local/src/cardano-db-sync/tar
 RUN chmod 0755 /usr/local/src/cardano-db-sync/tar/bin/cardano-db-sync
@@ -29,6 +33,9 @@ RUN ln -snf /usr/local/src/cardano-db-sync/tar/bin/cardano-db-sync /usr/local/bi
 
 WORKDIR /usr/local/src/cardano-db-sync/git
 RUN git clone --depth=1 --branch ${CARDANO_DB_SYNC_VERSION} https://github.com/IntersectMBO/cardano-db-sync.git
+RUN if [ "$(git -C cardano-db-sync rev-parse HEAD)" != "${CARDANO_DB_SYNC_COMMIT}" ]; then \
+        echo "Tag ${CARDANO_DB_SYNC_VERSION} is not commit ${CARDANO_DB_SYNC_COMMIT}" >&2; exit 1; \
+    fi
 
 # db-sync hangs creating these indexes on a fresh testnet, so move them from its
 # migration-4-0003 into a file that /create_deferred_indexes.sh runs
