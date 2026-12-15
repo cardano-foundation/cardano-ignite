@@ -15,8 +15,9 @@ DB_DBSYNC_PASSWORD="${DB_DBSYNC_PASSWORD:-dbsync}"
 DB_DBSYNC_USERNAME="${DB_DBSYNC_USERNAME:-dbsync}"
 DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_PORT="${DB_PORT:-5432}"
-LOG_TO_CONSOLE="${LOG_TO_CONSOLE:-true}"
-MIN_SEVERITY="${MIN_SEVERITY:-Notice}"
+# Debug or Info: db-sync 13.8.0.0 declares its messages Info, so above Info it
+# drops them all, errors included
+MIN_SEVERITY="${MIN_SEVERITY:-Info}"
 NETWORK="${NETWORK:-testnet}"
 NETWORK_ID="${NETWORK_ID:-42}"
 PROMETHEUS_PORT="${PROMETHEUS_PORT:-8080}"
@@ -62,7 +63,7 @@ get_network_id() {
         NETWORK_ID="${NETWORK_ID:-1}"
     elif [ "${NETWORK,,}" = "preview" ]; then
         NETWORK_ID="${NETWORK_ID:-2}"
-    elif [ "${NETWORK}" = "testnet" ] && [ "${NETWORK_ID}" != "" ]; then
+    elif [ "${NETWORK,,}" = "testnet" ] && [ "${NETWORK_ID}" != "" ]; then
         NETWORK_ID="${NETWORK_ID:-}"
     else
         echo "* Unable to get 'cardano-node' network ID (NETWORK_ID). Exiting..."
@@ -145,10 +146,14 @@ config_database_instance() {
 
 config_database_user() {
     if [ $(psql ${DB_OPTIONS} --no-align --tuples-only --command="SELECT COUNT(*) FROM pg_roles WHERE rolname = '${DB_DBSYNC_USERNAME}';") -ne 1 ]; then
-        psql ${DB_OPTIONS} --command="CREATE USER ${DB_DBSYNC_USERNAME} WITH PASSWORD '${DB_DBSYNC_PASSWORD}';"
-        psql ${DB_OPTIONS} --command="ALTER ROLE ${DB_DBSYNC_USERNAME} WITH SUPERUSER;"
-        psql ${DB_OPTIONS} --command="GRANT ALL PRIVILEGES ON DATABASE ${DB_DBSYNC_DATABASE} TO ${DB_DBSYNC_USERNAME};"
+        # One statement, so the role never exists without superuser
+        psql ${DB_OPTIONS} --command="CREATE ROLE ${DB_DBSYNC_USERNAME} WITH LOGIN SUPERUSER PASSWORD '${DB_DBSYNC_PASSWORD}';"
+    elif [ "${DB_DBSYNC_USERNAME}" != "${DB_ADMIN_USERNAME}" ]; then
+        # Repair a role from an earlier start, and match the password in pgpass;
+        # not the admin role, as the password in DB_OPTIONS would stop working
+        psql ${DB_OPTIONS} --command="ALTER ROLE ${DB_DBSYNC_USERNAME} WITH LOGIN SUPERUSER PASSWORD '${DB_DBSYNC_PASSWORD}';"
     fi
+    psql ${DB_OPTIONS} --command="GRANT ALL PRIVILEGES ON DATABASE ${DB_DBSYNC_DATABASE} TO ${DB_DBSYNC_USERNAME};"
 }
 
 config_pgpass() {
@@ -163,18 +168,20 @@ EOF
 }
 
 config_db_sync_config_json() {
-    # .minSeverity
-    jq ".minSeverity = \"${MIN_SEVERITY}\"" "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
+    # .TraceOptions."".severity
+    local severity
+    case "${MIN_SEVERITY,,}" in
+        debug) severity="Debug" ;;
+        info) severity="Info" ;;
+        *)
+            echo "* MIN_SEVERITY '${MIN_SEVERITY}' is not Debug or Info, using Info..."
+            severity="Info"
+            ;;
+    esac
+    jq --arg severity "${severity}" '.TraceOptions."".severity = $severity' "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
 
     # .PrometheusPort
     jq ".PrometheusPort = ${PROMETHEUS_PORT}" "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
-
-    # .defaultScribes, .setupScribes
-    if [ "${LOG_TO_CONSOLE}" = "true" ]; then
-        jq '."defaultScribes" = [["StdoutSK", "stdout"]]' "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
-
-        jq '."setupScribes" = [{"scFormat": "ScText", "scKind": "StdoutSK", "scName": "stdout", "scRotation": null}]' "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
-    fi
 }
 
 create_db_sync_database() {
@@ -182,11 +189,26 @@ create_db_sync_database() {
 }
 
 setup_canary() {
-    /get_canary_setup.sh >/dev/null 2>&1
+    /get_canary_setup.sh 2>&1 | sed --unbuffered 's/^/* Canary setup: /'
+}
+
+create_deferred_indexes() {
+    /create_deferred_indexes.sh 2>&1 | sed --unbuffered 's/^/* Deferred indexes: /'
 }
 
 start_process_exporter() {
     process_exporter -procnames cardano-db-sync,process_exporte
+}
+
+# Run an exporter and restart it when it exits
+supervise() {
+    local status
+    while true; do
+        status=0
+        "$@" >/dev/null || status=$?
+        echo "* '$1' exited with status ${status}, restarting in 10 seconds..."
+        sleep 10
+    done
 }
 
 assemble_command() {
@@ -211,7 +233,8 @@ main() {
     config_db_sync_config_json
     create_db_sync_database
     setup_canary &
-    start_process_exporter &
+    create_deferred_indexes &
+    supervise start_process_exporter &
     assemble_command
     "${cmd[@]}"
 }

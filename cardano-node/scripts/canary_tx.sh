@@ -252,6 +252,10 @@ main() {
     if [ -f "${SEQ_FILE}" ]; then
         CURRENT_SEQ=$(cat "${SEQ_FILE}")
     fi
+    # An empty or damaged file would put a sequence_no on chain that is no number
+    if [[ ! "${CURRENT_SEQ}" =~ ^[0-9]+$ ]]; then
+        CURRENT_SEQ=0
+    fi
 
     POOLS=$(ls /opt/cardano-node/pools | sort -n | tail -1)
 
@@ -274,9 +278,13 @@ main() {
         set -o errexit
         if [ "${cycle_status}" -ne 0 ]; then
             debug_to_console "Warning: Canary cycle failed. Continuing to next cycle..."
+        else
+            # Only a submitted canary takes a sequence number, so a gap on
+            # chain is a canary that the network lost
+            CURRENT_SEQ=$((CURRENT_SEQ + 1))
+            # Replace the file, so an interrupted write cannot leave it empty
+            { echo "${CURRENT_SEQ}" > "${SEQ_FILE}.tmp" && mv --force "${SEQ_FILE}.tmp" "${SEQ_FILE}"; } || true
         fi
-        CURRENT_SEQ=$((CURRENT_SEQ + 1))
-        echo "${CURRENT_SEQ}" > "${SEQ_FILE}" || true
 
         sleep_random_time
     done
