@@ -9,7 +9,7 @@ This list outlines all software versions used in the Cardano Ignite project.
 |Blockfrost          |Binary       |[v6.8.2](https://github.com/blockfrost/blockfrost-backend-ryo/releases/tag/v6.8.2)            |
 |Cardano CLI         |Binary/Source|[11.2.3.0](https://github.com/IntersectMBO/cardano-cli/releases/tag/cardano-cli-11.2.3.0)     |
 |Cardano DB Sync     |Binary       |[13.8.0.0](https://github.com/IntersectMBO/cardano-db-sync/releases/tag/13.8.0.0)             |
-|Cardano Node        |Binary/Source|[11.2.3](https://github.com/IntersectMBO/cardano-node/releases/tag/11.2.3), [11.1.3](https://github.com/IntersectMBO/cardano-node/releases/tag/11.1.3), [11.0.1](https://github.com/IntersectMBO/cardano-node/releases/tag/11.0.1)|
+|Cardano Node        |Binary/Source|[11.2.4](https://github.com/IntersectMBO/cardano-node/releases/tag/11.2.4), [11.1.3](https://github.com/IntersectMBO/cardano-node/releases/tag/11.1.3), [11.0.1](https://github.com/IntersectMBO/cardano-node/releases/tag/11.0.1)|
 |Cardano TX Generator|Source       |[11.1.3](https://github.com/IntersectMBO/cardano-node/releases/tag/11.1.3)                    |
 |CoreDNS             |Image        |[1.15.0](https://hub.docker.com/layers/coredns/coredns/1.15.0)                                |
 |Debian              |Image        |[stable-20261123-slim](https://hub.docker.com/layers/library/debian/stable-slim)              |
