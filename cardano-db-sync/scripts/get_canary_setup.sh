@@ -57,7 +57,8 @@ done
 canary_functions() {
     cat <<EOF
 -- One row per canary transaction: one that spends from a canary address and
--- carries the canary metadata under label 1
+-- carries the canary metadata under label 1, with a numeric slot and sequence
+-- number, so a malformed canary on chain does not break every function
 CREATE OR REPLACE FUNCTION get_canary_txs()
 RETURNS TABLE(
     tx_id BIGINT,
@@ -82,8 +83,8 @@ RETURNS TABLE(
     INNER JOIN block b ON tx.block_id = b.id
     INNER JOIN tx_metadata tm ON tm.tx_id = tx.id AND tm.key = 1
     WHERE ( $where_clause )
-        AND tm.json ? 'absolute_slot'
-        AND tm.json ? 'sequence_no'
+        AND tm.json->>'absolute_slot' ~ '^[0-9]+\$'
+        AND tm.json->>'sequence_no' ~ '^[0-9]+\$'
     ORDER BY tx.id
 \$\$ LANGUAGE SQL STABLE;
 CREATE OR REPLACE FUNCTION get_canary_delay()
