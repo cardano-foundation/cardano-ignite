@@ -15,8 +15,9 @@ DB_DBSYNC_PASSWORD="${DB_DBSYNC_PASSWORD:-dbsync}"
 DB_DBSYNC_USERNAME="${DB_DBSYNC_USERNAME:-dbsync}"
 DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_PORT="${DB_PORT:-5432}"
-LOG_TO_CONSOLE="${LOG_TO_CONSOLE:-true}"
-MIN_SEVERITY="${MIN_SEVERITY:-Notice}"
+# Debug or Info: db-sync 13.8.0.0 declares its messages Info, so above Info it
+# drops them all, errors included
+MIN_SEVERITY="${MIN_SEVERITY:-Info}"
 NETWORK="${NETWORK:-testnet}"
 NETWORK_ID="${NETWORK_ID:-42}"
 PROMETHEUS_PORT="${PROMETHEUS_PORT:-8080}"
@@ -163,18 +164,20 @@ EOF
 }
 
 config_db_sync_config_json() {
-    # .minSeverity
-    jq ".minSeverity = \"${MIN_SEVERITY}\"" "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
+    # .TraceOptions."".severity
+    local severity
+    case "${MIN_SEVERITY,,}" in
+        debug) severity="Debug" ;;
+        info) severity="Info" ;;
+        *)
+            echo "* MIN_SEVERITY '${MIN_SEVERITY}' is not Debug or Info, using Info..."
+            severity="Info"
+            ;;
+    esac
+    jq --arg severity "${severity}" '.TraceOptions."".severity = $severity' "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
 
     # .PrometheusPort
     jq ".PrometheusPort = ${PROMETHEUS_PORT}" "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
-
-    # .defaultScribes, .setupScribes
-    if [ "${LOG_TO_CONSOLE}" = "true" ]; then
-        jq '."defaultScribes" = [["StdoutSK", "stdout"]]' "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
-
-        jq '."setupScribes" = [{"scFormat": "ScText", "scKind": "StdoutSK", "scName": "stdout", "scRotation": null}]' "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
-    fi
 }
 
 create_db_sync_database() {
