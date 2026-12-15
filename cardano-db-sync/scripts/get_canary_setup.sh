@@ -108,58 +108,18 @@ RETURNS TABLE(
     FROM get_canary_txs() c
     ORDER BY c."time", c.tx_id;
 \$\$ LANGUAGE SQL;
+-- Percentage of canaries included within 2 blocks: the blocks after the submit
+-- slot up to and including the one that holds the canary. A block forged in the
+-- submit slot cannot hold it. NULL when the range holds no canary.
 CREATE OR REPLACE FUNCTION get_canary_percentage(start_time TIMESTAMP, end_time TIMESTAMP)
 RETURNS NUMERIC AS \$\$
-    SELECT 100 * (1 - MIN(1.0 * bork) / MAX(bork))
+    SELECT 100.0 * COUNT(*) FILTER (WHERE d.block_delay <= 2) / NULLIF(COUNT(*), 0)
     FROM (
-        SELECT 'kaka' AS name, COUNT(*) AS bork
-        FROM (
-            SELECT
-                b.time,
-                tm.json,
-                b.slot_no,
-                CAST(tm.json->>'absolute_slot' AS word63type) AS sub_slot_no,
-                b.slot_no - CAST(tm.json->>'absolute_slot' AS word63type) AS delay
-            FROM tx_out
-            INNER JOIN tx_in ON tx_out.tx_id = tx_in.tx_out_id
-            INNER JOIN tx ON tx.id = tx_in.tx_in_id AND tx_in.tx_out_index = tx_out.index
-            INNER JOIN block b ON tx.block_id = b.id
-            INNER JOIN tx_metadata tm ON tm.tx_id = tx.id
-            WHERE ( $where_clause )
-            ORDER BY b.time
-        ) a
-        JOIN (SELECT slot_no, block_no FROM block) b
-          ON b.slot_no <= a.slot_no AND b.slot_no >= a.sub_slot_no
-        WHERE a.time >= start_time AND a.time <= end_time
-
-        UNION ALL
-
-        SELECT 'kaka' AS name, COUNT(*) AS bark
-        FROM (
-            SELECT time, COUNT(b.block_no) AS block_delay
-            FROM (
-                SELECT
-                    b.time,
-                    tm.json,
-                    b.slot_no,
-                    CAST(tm.json->>'absolute_slot' AS word63type) AS sub_slot_no,
-                    b.slot_no - CAST(tm.json->>'absolute_slot' AS word63type) AS delay
-                FROM tx_out
-                INNER JOIN tx_in ON tx_out.tx_id = tx_in.tx_out_id
-                INNER JOIN tx ON tx.id = tx_in.tx_in_id AND tx_in.tx_out_index = tx_out.index
-                INNER JOIN block b ON tx.block_id = b.id
-                INNER JOIN tx_metadata tm ON tm.tx_id = tx.id
-                WHERE ( $where_clause )
-                ORDER BY b.time
-            ) a
-            JOIN (SELECT slot_no, block_no FROM block) b
-              ON b.slot_no <= a.slot_no AND b.slot_no >= a.sub_slot_no
-            WHERE a.time >= start_time AND a.time <= end_time
-            GROUP BY time
-            ORDER BY time DESC
-        ) c
-        WHERE block_delay > 2
-    ) d
+        SELECT
+            (SELECT COUNT(*) FROM block b WHERE b.slot_no > c.submit_slot AND b.slot_no <= c.slot_no) AS block_delay
+        FROM get_canary_txs() c
+        WHERE c."time" >= start_time AND c."time" <= end_time
+    ) d;
 \$\$ LANGUAGE SQL;
 -- Sequence numbers missing below each canary address's highest included one.
 -- A canary lost after the last included one is not counted.
