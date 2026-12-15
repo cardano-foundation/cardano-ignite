@@ -189,7 +189,7 @@ create_db_sync_database() {
 }
 
 setup_canary() {
-    /get_canary_setup.sh >/dev/null 2>&1
+    /get_canary_setup.sh 2>&1 | sed --unbuffered 's/^/* Canary setup: /'
 }
 
 start_process_exporter() {

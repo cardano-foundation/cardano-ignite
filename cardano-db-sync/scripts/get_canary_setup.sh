@@ -12,6 +12,16 @@ DB_DBSYNC_USERNAME="${DB_DBSYNC_USERNAME:-dbsync}"
 DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_PORT="${DB_PORT:-5432}"
 
+psql_dbsync() {
+    psql \
+        --host "${DB_HOST}" \
+        --port "${DB_PORT}" \
+        --dbname "${DB_DBSYNC_DATABASE}" \
+        --user "${DB_DBSYNC_USERNAME}" \
+        --set ON_ERROR_STOP=1 \
+        "$@"
+}
+
 # Initialize array for WHERE clause conditions
 conditions=()
 
@@ -39,30 +49,13 @@ for i in "${!conditions[@]}"; do
 done
 
 # Wait until tx_out relation exists
-while true; do
-    # Query to check for existence of tx_out
-    exists=$(psql \
-        --host "${DB_HOST}" \
-        --port "${DB_PORT}" \
-        --dbname "${DB_DBSYNC_DATABASE}" \
-        --user "${DB_DBSYNC_USERNAME}" \
-        -t -c "SELECT EXISTS (SELECT 1 FROM pg_class WHERE relname = 'tx_out');" 2>/dev/null | xargs)
-
-    if [[ "$exists" == "t" ]]; then
-        break
-    else
-        echo "tx_out relation not found. Retrying in 3 seconds..." >&2
-        sleep 3
-    fi
+echo "Waiting for db-sync to create tx_out..."
+until [[ "$(psql_dbsync --tuples-only --no-align --command="SELECT to_regclass('tx_out') IS NOT NULL;" 2>/dev/null)" == "t" ]]; do
+    sleep 3
 done
 
-# Send the SQL function to PostgreSQL
-cat << EOF | psql \
-    --host "${DB_HOST}" \
-    --port "${DB_PORT}" \
-    --dbname "${DB_DBSYNC_DATABASE}" \
-    --user "${DB_DBSYNC_USERNAME}" \
-    --set ON_ERROR_STOP=1 2>&1
+canary_functions() {
+    cat <<EOF
 -- One row per canary transaction: one that spends from a canary address and
 -- carries the canary metadata under label 1
 CREATE OR REPLACE FUNCTION get_canary_txs()
@@ -136,11 +129,17 @@ RETURNS BIGINT AS \$\$
     ) AS per_address;
 \$\$ LANGUAGE SQL;
 EOF
+}
 
-# Check if the psql command succeeded
-if [[ $? -eq 0 ]]; then
-    echo "SQL function successfully inserted into the database." >&2
-else
-    echo "Error: Failed to insert SQL function into the database." >&2
-    exit 1
-fi
+# Send the SQL functions to PostgreSQL
+for attempt in $(seq 1 20); do
+    if canary_functions | psql_dbsync --quiet; then
+        echo "Canary SQL functions created."
+        exit 0
+    fi
+    echo "Creating the canary SQL functions failed (attempt ${attempt}), retrying in 15 seconds..." >&2
+    sleep 15
+done
+
+echo "Error: Unable to create the canary SQL functions, giving up." >&2
+exit 1
