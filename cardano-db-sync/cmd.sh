@@ -146,10 +146,14 @@ config_database_instance() {
 
 config_database_user() {
     if [ $(psql ${DB_OPTIONS} --no-align --tuples-only --command="SELECT COUNT(*) FROM pg_roles WHERE rolname = '${DB_DBSYNC_USERNAME}';") -ne 1 ]; then
-        psql ${DB_OPTIONS} --command="CREATE USER ${DB_DBSYNC_USERNAME} WITH PASSWORD '${DB_DBSYNC_PASSWORD}';"
-        psql ${DB_OPTIONS} --command="ALTER ROLE ${DB_DBSYNC_USERNAME} WITH SUPERUSER;"
-        psql ${DB_OPTIONS} --command="GRANT ALL PRIVILEGES ON DATABASE ${DB_DBSYNC_DATABASE} TO ${DB_DBSYNC_USERNAME};"
+        # One statement, so the role never exists without superuser
+        psql ${DB_OPTIONS} --command="CREATE ROLE ${DB_DBSYNC_USERNAME} WITH LOGIN SUPERUSER PASSWORD '${DB_DBSYNC_PASSWORD}';"
+    elif [ "${DB_DBSYNC_USERNAME}" != "${DB_ADMIN_USERNAME}" ]; then
+        # Repair a role from an earlier start, and match the password in pgpass;
+        # not the admin role, as the password in DB_OPTIONS would stop working
+        psql ${DB_OPTIONS} --command="ALTER ROLE ${DB_DBSYNC_USERNAME} WITH LOGIN SUPERUSER PASSWORD '${DB_DBSYNC_PASSWORD}';"
     fi
+    psql ${DB_OPTIONS} --command="GRANT ALL PRIVILEGES ON DATABASE ${DB_DBSYNC_DATABASE} TO ${DB_DBSYNC_USERNAME};"
 }
 
 config_pgpass() {
