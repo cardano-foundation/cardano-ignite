@@ -274,9 +274,12 @@ main() {
         set -o errexit
         if [ "${cycle_status}" -ne 0 ]; then
             debug_to_console "Warning: Canary cycle failed. Continuing to next cycle..."
+        else
+            # Only a submitted canary takes a sequence number, so a gap on
+            # chain is a canary that the network lost
+            CURRENT_SEQ=$((CURRENT_SEQ + 1))
+            echo "${CURRENT_SEQ}" > "${SEQ_FILE}" || true
         fi
-        CURRENT_SEQ=$((CURRENT_SEQ + 1))
-        echo "${CURRENT_SEQ}" > "${SEQ_FILE}" || true
 
         sleep_random_time
     done

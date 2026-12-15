@@ -63,6 +63,36 @@ cat << EOF | psql \
     --dbname "${DB_DBSYNC_DATABASE}" \
     --user "${DB_DBSYNC_USERNAME}" \
     --set ON_ERROR_STOP=1 2>&1
+-- One row per canary transaction: one that spends from a canary address and
+-- carries the canary metadata under label 1
+CREATE OR REPLACE FUNCTION get_canary_txs()
+RETURNS TABLE(
+    tx_id BIGINT,
+    address VARCHAR,
+    "time" TIMESTAMP,
+    slot_no BIGINT,
+    submit_slot BIGINT,
+    sequence_no BIGINT,
+    "json" JSONB
+) AS \$\$
+    SELECT DISTINCT ON (tx.id)
+        tx.id,
+        tx_out.address::VARCHAR,
+        b."time",
+        b.slot_no::BIGINT,
+        (tm.json->>'absolute_slot')::BIGINT,
+        (tm.json->>'sequence_no')::BIGINT,
+        tm."json"
+    FROM tx_out
+    INNER JOIN tx_in ON tx_in.tx_out_id = tx_out.tx_id AND tx_in.tx_out_index = tx_out.index
+    INNER JOIN tx ON tx.id = tx_in.tx_in_id
+    INNER JOIN block b ON tx.block_id = b.id
+    INNER JOIN tx_metadata tm ON tm.tx_id = tx.id AND tm.key = 1
+    WHERE ( $where_clause )
+        AND tm.json ? 'absolute_slot'
+        AND tm.json ? 'sequence_no'
+    ORDER BY tx.id
+\$\$ LANGUAGE SQL STABLE;
 CREATE OR REPLACE FUNCTION get_canary_delay()
 RETURNS TABLE(
     "time" TIMESTAMP,
@@ -71,23 +101,12 @@ RETURNS TABLE(
     avg_delay NUMERIC
 ) AS \$\$
     SELECT
-        a."time",
-        a.delay,
-        a."json",
-        ROUND(AVG(a.delay) OVER (ORDER BY a."time" ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 1) AS avg_delay
-    FROM (
-        SELECT
-            b."time",
-            tm."json",
-            b.slot_no - (tm.json->>'absolute_slot')::WORD63TYPE AS delay
-        FROM tx_out
-        INNER JOIN tx_in ON tx_out.tx_id = tx_in.tx_out_id
-        INNER JOIN tx ON tx.id = tx_in.tx_in_id AND tx_in.tx_out_index = tx_out.index
-        INNER JOIN block b ON tx.block_id = b.id
-        INNER JOIN tx_metadata tm ON tm.tx_id = tx.id
-        WHERE ( $where_clause )
-        ORDER BY b."time"
-    ) a;
+        c."time",
+        (c.slot_no - c.submit_slot)::INT AS delay,
+        c."json",
+        ROUND(AVG(c.slot_no - c.submit_slot) OVER (ORDER BY c."time", c.tx_id ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 1) AS avg_delay
+    FROM get_canary_txs() c
+    ORDER BY c."time", c.tx_id;
 \$\$ LANGUAGE SQL;
 CREATE OR REPLACE FUNCTION get_canary_percentage(start_time TIMESTAMP, end_time TIMESTAMP)
 RETURNS NUMERIC AS \$\$
@@ -142,28 +161,19 @@ RETURNS NUMERIC AS \$\$
         WHERE block_delay > 2
     ) d
 \$\$ LANGUAGE SQL;
+-- Sequence numbers missing below each canary address's highest included one.
+-- A canary lost after the last included one is not counted.
 CREATE OR REPLACE FUNCTION get_canary_loss()
 RETURNS BIGINT AS \$\$
-SELECT
-    SUM((max_seq + 1) - count_seq) AS total_missing
-FROM (
-    SELECT
-        tx_out.address,
-        MAX(CAST(tm.json->>'sequence_no' AS BIGINT)) AS max_seq,
-        COUNT(DISTINCT CAST(tm.json->>'sequence_no' AS BIGINT)) AS count_seq
-    FROM tx_out
-    INNER JOIN tx_in
-        ON tx_out.tx_id = tx_in.tx_out_id
-    INNER JOIN tx
-        ON tx.id = tx_in.tx_in_id
-        AND tx_in.tx_out_index = tx_out.index
-    INNER JOIN block b
-        ON tx.block_id = b.id
-    INNER JOIN tx_metadata tm
-        ON tm.tx_id = tx.id
-    WHERE ( $where_clause )
-    GROUP BY tx_out.address
-) AS per_address;
+    SELECT SUM((max_seq + 1) - count_seq)::BIGINT AS total_missing
+    FROM (
+        SELECT
+            address,
+            MAX(sequence_no) AS max_seq,
+            COUNT(DISTINCT sequence_no) AS count_seq
+        FROM get_canary_txs()
+        GROUP BY address
+    ) AS per_address;
 \$\$ LANGUAGE SQL;
 EOF
 
