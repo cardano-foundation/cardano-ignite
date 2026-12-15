@@ -192,6 +192,10 @@ setup_canary() {
     /get_canary_setup.sh 2>&1 | sed --unbuffered 's/^/* Canary setup: /'
 }
 
+create_deferred_indexes() {
+    /create_deferred_indexes.sh 2>&1 | sed --unbuffered 's/^/* Deferred indexes: /'
+}
+
 start_process_exporter() {
     process_exporter -procnames cardano-db-sync,process_exporte
 }
@@ -218,6 +222,7 @@ main() {
     config_db_sync_config_json
     create_db_sync_database
     setup_canary &
+    create_deferred_indexes &
     start_process_exporter &
     assemble_command
     "${cmd[@]}"
