@@ -1,19 +1,25 @@
 #!/usr/bin/env bash
 # ----------------------------------------------------------------------
 # Endorser-block (Leios EB) performance collector - the EB analogue of
-# blockperf.sh. Reads node traces from Loki (ns=Consensus.LeiosKernel.* and
-# LeiosNotify.Remote.Receive.BlockAnnouncement) and stores four metrics:
+# blockperf.sh. Reads node traces from Loki (ns=Forge.Loop.*,
+# LeiosFetch.Client.* and LeiosNotify.Remote.Receive.BlockAnnouncement) and
+# stores four metrics:
 #
 #   eb_adoption      per-node EB propagation delay.
-#                    LeiosBlockForged on the producer, LeiosBlockAcquired on
-#                    every other node; delay = seen_at - (SYSTEM_START + ebSlot).
+#                    Forge.Loop.ForgedEndorserBlock on the producer,
+#                    LeiosFetch.Client.BlockAcquired on every other node;
+#                    delay = seen_at - (SYSTEM_START + ebSlot). Stored with the
+#                    kinds LeiosBlockForged and LeiosBlockAcquired, as the
+#                    node named them before rc-2026w50.
 #                    (An EB's slot IS its production slot, so forge time is
 #                    deterministic from the slot - same trick as blockperf.)
 #
-#   eb_certification forge->quorum latency, from LeiosBlockCertified:
-#                    latency_slots = atSlot - ebSlot. Self-contained (no join).
+#   eb_certification forge->quorum latency, from Forge.Loop.ForgedBlock with a
+#                    certifiedEndorserBlock: latency_slots = atSlot - ebSlot,
+#                    the EB's slot taken from eb_adoption.
 #
-#   eb_body_hits     per-node EB tx availability, from LeiosBodyHits: of the
+#   eb_body_hits     per-node EB tx availability, from
+#                    LeiosFetch.Client.BlockTxSources: of the
 #                    EB's txs, how many were already in the local mempool and
 #                    how many had to be fetched. The forger logs one too
 #                    (always a full hit); join eb_adoption to exclude it.
@@ -23,7 +29,7 @@
 #                    receives; delay = seen_at - (SYSTEM_START + ebSlot). Needs
 #                    LeiosNotify.Remote at Debug. The forger receives none.
 #
-# On non-Leios testnets no LeiosBlock* traces exist, so this idles harmlessly.
+# On non-Leios testnets no Leios EB traces exist, so this idles harmlessly.
 # ----------------------------------------------------------------------
 
 # Map a /24 network to a region (same scheme as blockperf.sh).
@@ -59,7 +65,7 @@ LOKI_URL="${LOKI_URL:-http://loki.example:3100/loki/api/v1/query_range}"
 # (same mechanism blockperf.sh relies on).
 # The `|~` line filter lets Loki drop non-matching lines before the expensive
 # `| json` parse stage.
-LOKI_QUERY='{container_name=~"p[0-9]+(bp|r[0-9])?|(c[0-9]+)"} |~ "LeiosBlock|LeiosBodyHits|MsgLeiosBlockAnnouncement" | json | data_kind=~"LeiosBlock(Forged|Acquired|Certified)|LeiosBodyHits" or (data_kind="Recv" and data_msg_kind="MsgLeiosBlockAnnouncement")'
+LOKI_QUERY='{container_name=~"p[0-9]+(bp|r[0-9])?|(c[0-9]+)"} |~ "TraceForgedEndorserBlock|certifiedEndorserBlock|BlockAcquired|BlockTxSources|MsgLeiosBlockAnnouncement" | json | data_kind=~"TraceForgedEndorserBlock|BlockAcquired|BlockTxSources" or (data_kind="TraceForgedBlock" and data_certifiedEndorserBlock!="") or (data_kind="Recv" and data_msg_kind="MsgLeiosBlockAnnouncement")'
 # Lines per query. Loki fails a result over its 4 MiB gRPC message limit (a
 # 504 after 60s), and these lines are ~1.1 KB, so keep this well below 3500.
 LOKI_LIMIT="${LOKI_LIMIT:-2000}"
@@ -228,19 +234,19 @@ while true; do
     fi
     STORED=1
 
-    # ---- eb_adoption : LeiosBlockForged (producer) + LeiosBlockAcquired (others) ----
+    # ---- eb_adoption : ForgedEndorserBlock (producer) + BlockAcquired (others) ----
     jq -r '
         .data.result[]?.values[]? | try (
             (.[1] | fromjson) as $log |
-            ($log.data.kind)                      as $kind   |
-            ($log.data.ebHash // $log.data.hash)  as $ebHash |
-            ($log.data.ebSlot // $log.data.slot)  as $ebSlot |
+            ({"TraceForgedEndorserBlock": "LeiosBlockForged",
+              "BlockAcquired": "LeiosBlockAcquired"}[$log.data.kind]) as $kind |
+            ($log.data.ebHash // $log.data.endorserBlock.hash) as $ebHash |
             select(
-                ($kind == "LeiosBlockForged" or $kind == "LeiosBlockAcquired") and
+                ($kind != null) and
                 ($log.host != null) and ($log.at != null) and
-                ($ebHash != null) and ($ebSlot != null)
+                ($ebHash != null) and ($log.data.slot != null)
             ) |
-            [ $log.host, $log.at, ($ebSlot|tostring), $ebHash, $kind ] | @tsv
+            [ $log.host, $log.at, ($log.data.slot|tostring), $ebHash, $kind ] | @tsv
         ) catch empty
     ' "$RAW" 2>/dev/null > "$ADOPT" || true
 
@@ -264,52 +270,58 @@ while true; do
         " || STORED=0
     fi
 
-    # ---- eb_certification : LeiosBlockCertified (atSlot - ebSlot) ----
+    # ---- eb_certification : ForgedBlock certifying an EB (atSlot - ebSlot) ----
     jq -r '
         .data.result[]?.values[]? | try (
             (.[1] | fromjson) as $log |
             select(
-                ($log.data.kind) == "LeiosBlockCertified" and
+                ($log.data.kind) == "TraceForgedBlock" and
                 ($log.host != null) and ($log.at != null) and
-                ($log.data.ebHash != null) and ($log.data.ebSlot != null) and ($log.data.atSlot != null)
+                ($log.data.certifiedEndorserBlock != null) and ($log.data.slot != null)
             ) |
-            [ $log.host, $log.at, ($log.data.ebSlot|tostring), ($log.data.atSlot|tostring), $log.data.ebHash ] | @tsv
+            [ $log.host, $log.at, ($log.data.slot|tostring), $log.data.certifiedEndorserBlock ] | @tsv
         ) catch empty
     ' "$RAW" 2>/dev/null > "$CERT" || true
 
     CERT_ROWS=()
-    while IFS=$'\t' read -r host at eb_slot at_slot eb_hash; do
-        row_ok "$host" "$eb_hash" "$eb_slot" "$at_slot" || continue
+    while IFS=$'\t' read -r host at at_slot eb_hash; do
+        row_ok "$host" "$eb_hash" "$at_slot" || continue
         [[ -n "$(ts_to_epoch "$at")" ]] || continue
         region_for "$host"
         ts_norm="${at%Z}+00"
-        latency=$(( at_slot - eb_slot ))
-        CERT_ROWS+=("('$host', '$REGION', '$ts_norm', $eb_slot, $at_slot, '$eb_hash', $latency)")
+        CERT_ROWS+=("('$host', '$REGION', '$ts_norm'::timestamp, $at_slot, '$eb_hash')")
     done < "$CERT"
 
+    # The trace names only the EB's hash: its slot comes from eb_adoption, which
+    # holds the EB from its forging, slots before any certificate, and is
+    # stored first. A certificate whose EB is not there is dropped.
     if [[ ${#CERT_ROWS[@]} -gt 0 ]]; then
         printf -v CERT_SQL '%s,' "${CERT_ROWS[@]}"
         insert_batch eb_certification "${#CERT_ROWS[@]}" "
             INSERT INTO eb_certification (host, region, ts, eb_slot, at_slot, eb_hash, latency_slots)
-            VALUES ${CERT_SQL%,}
+            SELECT v.host, v.region, v.ts, a.eb_slot, v.at_slot, v.eb_hash, v.at_slot - a.eb_slot
+            FROM (VALUES ${CERT_SQL%,}) AS v(host, region, ts, at_slot, eb_hash)
+            CROSS JOIN LATERAL (
+                SELECT eb_slot FROM eb_adoption WHERE eb_hash = v.eb_hash LIMIT 1
+            ) AS a
             ON CONFLICT (host, eb_hash) DO NOTHING;
         " || STORED=0
     fi
 
-    # ---- eb_body_hits : LeiosBodyHits (mempool hits / fetched txs per EB) ----
+    # ---- eb_body_hits : BlockTxSources (mempool hits / fetched txs per EB) ----
     jq -r '
         .data.result[]?.values[]? | try (
             (.[1] | fromjson) as $log |
             select(
-                ($log.data.kind) == "LeiosBodyHits" and
+                ($log.data.kind) == "BlockTxSources" and
                 ($log.host != null) and ($log.at != null) and
-                ($log.data.ebHash != null) and ($log.data.ebSlot != null) and
-                ($log.data.txsInEb != null) and ($log.data.mempoolHits != null) and
-                ($log.data.missedBoth != null)
+                ($log.data.ebHash != null) and ($log.data.slot != null) and
+                ($log.data.txCache.txsInEb != null) and ($log.data.mempool != null) and
+                ($log.data.remaining != null)
             ) |
-            [ $log.host, $log.at, ($log.data.ebSlot|tostring), $log.data.ebHash,
-              ($log.data.txsInEb|tostring), ($log.data.mempoolHits|tostring),
-              ($log.data.missedBoth|tostring) ] | @tsv
+            [ $log.host, $log.at, ($log.data.slot|tostring), $log.data.ebHash,
+              ($log.data.txCache.txsInEb|tostring), ($log.data.mempool|tostring),
+              ($log.data.remaining|tostring) ] | @tsv
         ) catch empty
     ' "$RAW" 2>/dev/null > "$HITS" || true
 

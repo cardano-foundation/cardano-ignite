@@ -21,7 +21,7 @@ maxLovelaceSupply: 45000000000000000
 protocolParams:
   maxBlockBodySize: 90112
   decentralisationParam: 0
-  # Dijkstra's version, as on the Leios testnet (rc-2026w49a).
+  # Dijkstra's version: the testnet forks to Dijkstra at genesis.
   protocolVersion:
     major: 12
     minor: 0
@@ -60,7 +60,7 @@ MaxKnownMajorProtocolVersion: 2
 MempoolTimeoutSoft: 5
 MempoolTimeoutHard: 15
 MempoolTimeoutCapacity: 20
-# Off by default; the Leios testnet (rc-2026w49a) turns it on.
+# Off by default; the Leios testnet (rc-2026w50) turns it on.
 LeiosAdaptiveEndorsements:
   Enabled: false
 PeerSharing: true
@@ -118,10 +118,21 @@ TraceOptions:
     severity: Info
   Net.Server:
     severity: Info
-  Consensus.LeiosKernel:
+  # As the Leios testnet (rc-2026w50): Leios at Info plus one line per
+  # accepted vote; the rest of Leios.VoteState is noisy at Debug.
+  Leios:
+    severity: Info
+    maxFrequency: 0
+  Leios.VoteState.VoteAdded:
     severity: Debug
     maxFrequency: 0
-  Consensus.LeiosPeer:
+  LeiosDB:
+    severity: Debug
+    maxFrequency: 0
+  LeiosFetch.Client:
+    severity: Debug
+    maxFrequency: 0
+  LeiosFetch.Server:
     severity: Debug
     maxFrequency: 0
   LeiosNotify.Remote:

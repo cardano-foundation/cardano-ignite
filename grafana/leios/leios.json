@@ -444,7 +444,7 @@
             "uid": "loki_uid"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({container_name=~\"p[0-9]+(bp)?\"} |= \"LeiosBlockForged\" [$__interval]))",
+          "expr": "sum(count_over_time({container_name=~\"p[0-9]+(bp)?\"} |= \"TraceForgedEndorserBlock\" [$__interval]))",
           "legendFormat": "EB forged",
           "refId": "A",
           "queryType": "range"
@@ -455,7 +455,7 @@
             "uid": "loki_uid"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({container_name=~\"p[0-9]+(bp)?\"} |= \"LeiosBlockCertified\" [$__interval]))",
+          "expr": "sum(count_over_time({container_name=~\"p[0-9]+(bp)?\"} |= \"certifiedEndorserBlock\" [$__interval]))",
           "legendFormat": "EB certified",
           "refId": "B",
           "queryType": "range"
@@ -466,7 +466,7 @@
             "uid": "loki_uid"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({container_name=~\"p[0-9]+(bp)?\"} |= \"LeiosVoteAcquired\" [$__interval]))",
+          "expr": "sum(count_over_time({container_name=~\"p[0-9]+(bp)?\"} |= \"VoteAdded\" [$__interval]))",
           "legendFormat": "votes acquired",
           "refId": "C",
           "queryType": "range"
@@ -480,7 +480,7 @@
         "type": "loki",
         "uid": "loki_uid"
       },
-      "description": "Leios vote activity from node traces (votes are not exposed as Prometheus metrics). Counts LeiosVoteAcquired and MsgLeiosVotes log lines from the block producers.",
+      "description": "Leios vote activity from node traces (votes are not exposed as Prometheus metrics). Counts Leios.VoteState.VoteAdded and MsgLeiosVotes log lines from the block producers.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -561,7 +561,7 @@
           },
           "direction": "backward",
           "editorMode": "code",
-          "expr": "sum(count_over_time({container_name=~\"p[0-9]+(bp)?\"} |= \"LeiosVoteAcquired\" [5m]))",
+          "expr": "sum(count_over_time({container_name=~\"p[0-9]+(bp)?\"} |= \"VoteAdded\" [5m]))",
           "legendFormat": "votes acquired / 5m",
           "queryType": "range",
           "refId": "A"
@@ -600,7 +600,7 @@
         "type": "postgres",
         "uid": "sidecar_uid"
       },
-      "description": "Per-node EB adoption delay = acquired_at - (system start + EB slot). Source: sidecar table eb_adoption (LeiosBlockAcquired traces).",
+      "description": "Per-node EB adoption delay = acquired_at - (system start + EB slot). Source: sidecar table eb_adoption (LeiosFetch.Client.BlockAcquired traces).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -786,7 +786,7 @@
         "type": "postgres",
         "uid": "sidecar_uid"
       },
-      "description": "Slots from EB forge to vote quorum (atSlot - ebSlot). Source: sidecar table eb_certification (LeiosBlockCertified traces).",
+      "description": "Slots from EB forge to vote quorum (atSlot - ebSlot). Source: sidecar table eb_certification (Forge.Loop.ForgedBlock traces that certify an EB).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1504,7 +1504,7 @@
         "type": "postgres",
         "uid": "sidecar_uid"
       },
-      "description": "Of the txs in the EBs pool nodes received, the share already in their mempool (LeiosBodyHits mempoolHits / txsInEb). 100% means nothing had to be fetched. Pool nodes only, the EB's forger excluded. Source: sidecar table eb_body_hits.",
+      "description": "Of the txs in the EBs pool nodes received, the share already in their mempool (LeiosFetch.Client.BlockTxSources mempool / txsInEb). 100% means nothing had to be fetched. Pool nodes only, the EB's forger excluded. Source: sidecar table eb_body_hits.",
       "fieldConfig": {
         "defaults": {
           "color": {

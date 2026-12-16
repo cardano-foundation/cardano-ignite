@@ -28,13 +28,13 @@ x-cardano_node_leios: &cardano_node_leios
     context: "../../"
     dockerfile: "cardano-node/Dockerfile.source"
     args:
-      # All nodes run the Leios node: IntersectMBO/cardano-node @ leios-main
-      # (commit e03416909 == 11.3.0.164), the rev pinned by ouroboros-leios tag
-      # rc-2026w49a (4ee73a9df).
-      CARDANO_NODE_REF: "e03416909feecf583004640c7b914b40f780f95c"
+      # All nodes run the Leios node: IntersectMBO/cardano-node @ leios-main-compat
+      # (commit abef1282d == 11.3.0.164), the rev pinned by ouroboros-leios tag
+      # rc-2026w50 (e57e20d8a).
+      CARDANO_NODE_REF: "abef1282d116c90edf22b16b859412eb19dc345d"
       # Leios CLI pinned by this node's cabal.project.
       CARDANO_CLI_REPO: "https://github.com/IntersectMBO/cardano-cli.git"
-      CARDANO_CLI_REF: "d024db5cfb142d60a4a6229a3c1a15c2f5319339"
+      CARDANO_CLI_REF: "bf1bd079f2f02f66b8fc16816414382f6b38c4ce"
       TESTNET_BUILDER_IMAGE: ${TESTNET_BUILDER_IMAGE}
       HASKELL_BUILDER_IMAGE: ${HASKELL_BUILDER_IMAGE}
       PROFILING: ${PROFILING:-}
@@ -46,8 +46,8 @@ x-testnet_builder:
   args:
     # karknu/leios-main
     TESTNET_GENERATION_TOOL_VERSION: "17ebea9c4e200ee3d22abc173ebbeb382e7f709f"
-    GENESIS_CARDANO_NODE_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w49a/cardano-node-leios-x86_64-linux.tar.gz"
-    GENESIS_CARDANO_NODE_SHA256_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w49a/cardano-node-leios-x86_64-linux.sha256"
+    GENESIS_CARDANO_NODE_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w50/cardano-node-leios-x86_64-linux.tar.gz"
+    GENESIS_CARDANO_NODE_SHA256_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w50/cardano-node-leios-x86_64-linux.sha256"
 
 # Shared by the tx generators c2/c3/c4; rates are per generator (a third of the total).
 # TX_GEN_MODE=firehose runs tx-firehose through FIREHOSE_PHASES ("seconds:tps"):
@@ -814,8 +814,8 @@ services:
       dockerfile: "sidecar/Dockerfile"
       args:
         # The release cardano-cli cannot ping Leios nodes; use the Leios one.
-        CARDANO_CLI_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w49a/cardano-node-leios-x86_64-linux.tar.gz"
-        CARDANO_CLI_SHA256_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w49a/cardano-node-leios-x86_64-linux.sha256"
+        CARDANO_CLI_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w50/cardano-node-leios-x86_64-linux.tar.gz"
+        CARDANO_CLI_SHA256_URL: "https://github.com/input-output-hk/ouroboros-leios/releases/download/rc-2026w50/cardano-node-leios-x86_64-linux.sha256"
     environment:
       TOPOLOGY: "fancy"
       POOLS: "6"
@@ -973,7 +973,7 @@ services:
       args:
         # Branch jl/leios-w49: replays certified EBs (the leios-w49 tag does
         # not). Built against cardano-node 2d43d1c55 (leios-main's parent) and
-        # the same ledger/network/base as leios-main.
+        # the same ledger/network/base as leios-main; rc-2026w50 has no db-sync.
         CARDANO_DB_SYNC_REF: "a292ffa83771dc130bc709cb56a1d4a733b6016a"
         HASKELL_BUILDER_IMAGE: ${HASKELL_BUILDER_IMAGE}
     networks:
