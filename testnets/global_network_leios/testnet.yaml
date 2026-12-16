@@ -110,6 +110,10 @@ TraceOptions:
   # one Debug line per node-to-node connection: the peer's egress tier at setup
   Net.Mux.Remote.EgressRank:
     severity: Debug
+  # every 13 s: connections per standing (Counts) and each connection whose
+  # standing changed (Changes); Info, below the default Notice
+  Net.Egress.Standing:
+    severity: Info
   # the big-ledger pools' relays behind the credit buckets: rebuilds and
   # the periodic re-resolution
   Net.Peers.PoolRelays:
