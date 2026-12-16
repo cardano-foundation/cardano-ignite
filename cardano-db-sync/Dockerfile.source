@@ -53,6 +53,18 @@ RUN chmod 0755 /usr/local/src/cardano-cli/cardano-cli-x86_64-linux
 
 RUN ln -s /usr/local/src/cardano-cli/cardano-cli-x86_64-linux /usr/local/bin/cardano-cli
 
+# db-sync hangs creating these indexes on a fresh testnet, so move them from its
+# migration-4-0003 into a file that /create_deferred_indexes.sh runs
+WORKDIR /usr/local/src/cardano-db-sync/schema
+RUN for index in idx_epoch_stake_pool_id idx_reward_pool_id idx_reward_earned_epoch idx_tx_in_tx_in_id idx_epoch_stake_addr_id idx_reward_addr_id; do \
+        line="CREATE INDEX IF NOT EXISTS ${index} "; \
+        if [ "$(grep -c "^${line}" migration-4-0003-20210116.sql)" -ne 1 ]; then \
+            echo "${index} is not in migration-4-0003-20210116.sql exactly once" >&2; exit 1; \
+        fi; \
+        grep "^${line}" migration-4-0003-20210116.sql >> /usr/local/src/cardano-db-sync/deferred-indexes.sql; \
+        sed -i "s/^${line}/-- &/" migration-4-0003-20210116.sql; \
+    done
+
 #---------------------------------------------------------------------
 
 FROM ${BASE_IMAGE} AS main
@@ -107,6 +119,7 @@ RUN install --directory --owner=root --group=root --mode=0755 /usr/local/src/car
 
 COPY --from=build --chown=root:root /usr/local/src/cardano-db-sync/schema /usr/local/src/cardano-db-sync/schema
 COPY --from=build --chown=root:root /usr/local/src/cardano-db-sync/scripts /usr/local/src/cardano-db-sync/scripts
+COPY --from=build --chown=root:root /usr/local/src/cardano-db-sync/deferred-indexes.sql /usr/local/src/cardano-db-sync/deferred-indexes.sql
 
 RUN groupadd --gid 10000 cardano && \
     useradd --comment 'cardano' --create-home --gid 10000 --password '!' --shell '/bin/bash' --uid 10000 cardano
@@ -119,11 +132,12 @@ RUN install --directory --owner=root --group=root --mode=0755 /opt/cardano-db-sy
 RUN install --directory --owner=root --group=root --mode=0755 /var/local/cardano-node && \
     install --directory --owner=cardano --group=cardano --mode=0750 /var/local/cardano-node/db
 
-RUN rm -f /usr/local/src/cardano-db-sync/schema/migration-4-0003-20210116.sql
-
-COPY cardano-db-sync/migration-4-0003-20210116.sql /usr/local/src/cardano-db-sync/schema/migration-4-0003-20210116.sql
-
 COPY cardano-db-sync/config.json /usr/local/src/cardano-db-sync/config/
+# This db-sync logs through iohk-monitoring, which needs its own keys
+COPY cardano-db-sync/config-iohk-monitoring.json /tmp/
+RUN jq --slurp '.[0] + .[1]' /usr/local/src/cardano-db-sync/config/config.json /tmp/config-iohk-monitoring.json > /tmp/config.json && \
+    mv /tmp/config.json /usr/local/src/cardano-db-sync/config/config.json && \
+    rm /tmp/config-iohk-monitoring.json
 RUN chmod 0755 /usr/local/src/cardano-db-sync/config/config.json
 
 COPY cardano-db-sync/scripts/*.sh /

@@ -175,7 +175,7 @@ EOF
 }
 
 config_db_sync_config_json() {
-    # .TraceOptions."".severity
+    # .TraceOptions."".severity, and .minSeverity in an iohk-monitoring config
     local severity
     case "${MIN_SEVERITY,,}" in
         debug) severity="Debug" ;;
@@ -185,7 +185,7 @@ config_db_sync_config_json() {
             severity="Info"
             ;;
     esac
-    jq --arg severity "${severity}" '.TraceOptions."".severity = $severity' "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
+    jq --arg severity "${severity}" '.TraceOptions."".severity = $severity | if has("minSeverity") then .minSeverity = $severity else . end' "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
 
     # .PrometheusPort
     jq ".PrometheusPort = ${PROMETHEUS_PORT}" "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
