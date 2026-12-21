@@ -1,5 +1,5 @@
-.PHONY: all block blockperf build canary check clean dbsync down ebperf example_zone help mempool node_graph pools prerequisites prometheus_target query TESTNET up up-all validate yaci
-.SILENT: all block blockperf build canary check dbsync down ebperf mempool pools prerequisites query up up-all validate yaci
+.PHONY: all block blockperf build canary check clean dbsync down ebperf example_zone help mempool node_graph pools prerequisites prometheus_target query roll TESTNET up up-all validate yaci
+.SILENT: all block blockperf build canary check dbsync down ebperf mempool pools prerequisites query roll up up-all validate yaci
 
 # Required for builds on OSX ARM
 export DOCKER_DEFAULT_PLATFORM?=linux/amd64
@@ -56,11 +56,13 @@ help:
 	@printf "  \033[34m%-30s\033[0m %s\n" LOKI_HOST/LOKI_PORT "Loki bind address and port (Example: LOKI_PORT=3101)"
 	@printf "  \033[34m%-30s\033[0m %s\n" MEMPOOL_REFRESH "Repaint 'make mempool' every N seconds (Example: MEMPOOL_REFRESH=2)"
 	@printf "  \033[34m%-30s\033[0m %s\n" MEMPOOL_WINDOW "Seconds of snapshots 'make mempool' considers; default twice the snapshot interval (Example: MEMPOOL_WINDOW=300)"
+	@printf "  \033[34m%-30s\033[0m %s\n" NODES "Nodes 'make roll' recreates, in order; default every running node (Example: NODES=\"p1r1 p1r2\")"
 	@printf "  \033[34m%-30s\033[0m %s\n" NO_INTERPOOL_LOCALROOTS "Do not add other pools to localRoots, rely on P2P discovery (Example: NO_INTERPOOL_LOCALROOTS=true)"
 	@printf "  \033[34m%-30s\033[0m %s\n" PRE_EPOCHS "Number of epochs of blocks to synthesize before the nodes start (Example: PRE_EPOCHS=4)"
 	@printf "  \033[34m%-30s\033[0m %s\n" PROFILING "Set to enable GHC profiling when building cardano-node (Example: PROFILING=1)"
 	@printf "  \033[34m%-30s\033[0m %s\n" DEBUG_INFO "Set to build cardano-node with DWARF debug info for perf (Example: DEBUG_INFO=1)"
 	@printf "  \033[34m%-30s\033[0m %s\n" PSQL_HOST/PSQL_PORT "PostgreSQL bind address and port (Example: PSQL_PORT=5433)"
+	@printf "  \033[34m%-30s\033[0m %s\n" ROLL_PAUSE/ROLL_TIMEOUT "Seconds 'make roll' waits between nodes (30) and for a node to adopt a new block (300) (Example: ROLL_PAUSE=10)"
 	@printf "  \033[34m%-30s\033[0m %s\n" SHUTDOWN_ON_BLOCK "Shut down cardano-node after syncing to a block (Example: SHUTDOWN_ON_BLOCK=123456)"
 	@printf "  \033[34m%-30s\033[0m %s\n" SHUTDOWN_ON_SLOT "Shut down cardano-node after syncing to a slot (Example: SHUTDOWN_ON_SLOT=5000)"
 	@echo
@@ -234,6 +236,26 @@ down: TESTNET ## Stop testnet
 		ip link show "$${HOST_INTERFACE}.$${vlan}" >/dev/null 2>&1 && ip link delete "$${HOST_INTERFACE}.$${vlan}" || true ; \
 	done && \
 	rm -f .env.tmp
+
+# Without testnet=, roll the one testnet that is up (.env.tmp and running containers).
+roll: ## Recreate the running testnet's nodes one at a time to pick up a rebuilt image or changed settings
+	if [ -z "${testnet}" ]; then \
+		running=""; \
+		for f in testnets/*/.env.tmp; do \
+			[ -f "$$f" ] || continue; \
+			t=$$(basename $$(dirname $$f)); \
+			if [ -n "$$(cd testnets/$$t && docker compose --env-file .env.tmp ps -q 2>/dev/null)" ]; then running="$$running $$t"; fi; \
+		done; \
+		set -- $$running; \
+		if [ $$# -ne 1 ]; then \
+			echo "* Please define the testnet argument (running testnets:$${running:- none})"; \
+			exit 1; \
+		fi; \
+		$(MAKE) --no-print-directory roll testnet=$$1; \
+	else \
+		$(BUILD_CHECK) && \
+		ROLL_PAUSE="$(ROLL_PAUSE)" ROLL_TIMEOUT="$(ROLL_TIMEOUT)" ./scripts/roll.sh ${testnet} $(NODES); \
+	fi
 
 status: ## Show which testnets are up and their container status
 	@found=""; \

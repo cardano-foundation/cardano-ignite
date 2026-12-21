@@ -205,6 +205,15 @@ Please consult the [SETUP.md](./SETUP.md) file for detailed installation instruc
   make pools
   ```
 
+- Update the running testnet node by node, e.g. to a new `CARDANO_NODE_REF`
+  after `make build` (same `PROFILING` and `DEBUG_INFO` as `make up`). Each
+  node keeps its database and must adopt a new block before the next one
+  restarts; `NODES="p1r1 p1r2"` limits the roll to those nodes.
+
+  ```
+  make roll
+  ```
+
 ## Appendix
 
 - [testnet-generation-tool](https://github.com/cardano-foundation/testnet-generation-tool)
