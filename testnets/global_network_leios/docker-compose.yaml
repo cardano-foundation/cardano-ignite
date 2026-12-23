@@ -37,11 +37,11 @@ x-cardano_node_leios: &cardano_node_leios
     context: "../../"
     dockerfile: "cardano-node/Dockerfile.source"
     args:
-      # All nodes run the Leios node: IntersectMBO/cardano-node @ leios-main-compat
-      # (commit abef1282d == 11.3.0.164), the rev pinned by ouroboros-leios tag
-      # rc-2026w50 (e57e20d8a).
-      CARDANO_NODE_REF: "abef1282d116c90edf22b16b859412eb19dc345d"
-      # Leios CLI pinned by this node's cabal.project.
+      # All nodes run the Leios node: IntersectMBO/cardano-node @ leios-main
+      # (commit 354b3894b, 11.3.0.164).
+      CARDANO_NODE_REF: "354b3894b53d043c5e723fb9ecf90d883b5a693d"
+      # Leios CLI pinned by cardano-node abef1282d (rc-2026w50); 354b3894b takes
+      # cardano-cli ^>= 11.9 from CHaP instead. Only the canary uses it.
       CARDANO_CLI_REPO: "https://github.com/IntersectMBO/cardano-cli.git"
       CARDANO_CLI_REF: "bf1bd079f2f02f66b8fc16816414382f6b38c4ce"
       TESTNET_BUILDER_IMAGE: ${TESTNET_BUILDER_IMAGE}

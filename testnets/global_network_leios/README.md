@@ -8,12 +8,13 @@ cardano-db-sync is the Leios-aware source build.
 
 All components track the revisions pinned by the `rc-2026w50` tag of
 [ouroboros-leios](https://github.com/input-output-hk/ouroboros-leios), except
-cardano-db-sync, which that release does not pin.
+cardano-node, which runs leios-main, and cardano-db-sync, which that
+release does not pin.
 
 ## Cardano-Node
 
 - **Version**: 11.3.0.164 (Leios)
-- **Branch**: leios-main-compat (abef1282d)
+- **Branch**: leios-main (354b3894b)
 - **Binary/Source**: Source
 
 ## Cardano-CLI
