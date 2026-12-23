@@ -8,6 +8,8 @@ PATH="/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"
 
 GATEWAY_ID="${GATEWAY_ID:-}"
 GATEWAY_PEERS="${GATEWAY_PEERS:-}"
+# Rate of each link between regions, e.g. 100mbit to make bursts share a bottleneck.
+REGION_RATE="${REGION_RATE:-1000mbit}"
 
 add_route() {
     local dst="$1" gw="$2" netem="$3"
@@ -23,16 +25,16 @@ echo "starting gateway ${GATEWAY_ID} with peers: ${GATEWAY_PEERS}"
 
 for peer in ${GATEWAY_PEERS}; do
     case "${GATEWAY_ID}:${peer}" in
-        "nagw:eu") add_route 172.16.3.0/24 172.16.2.12  "rate 1000mbit delay 50ms 3ms loss 0.5%" ;;
-        "nagw:as") add_route 172.16.4.0/24 172.16.6.13  "rate 1000mbit delay 100ms 6ms loss 0.5%" ;;
+        "nagw:eu") add_route 172.16.3.0/24 172.16.2.12  "rate ${REGION_RATE} delay 50ms 3ms loss 0.5%" ;;
+        "nagw:as") add_route 172.16.4.0/24 172.16.6.13  "rate ${REGION_RATE} delay 100ms 6ms loss 0.5%" ;;
         "nagw:ad") add_route 172.16.7.0/24 172.16.10.14 "" ;;
 
-        "eugw:na") add_route 172.16.1.0/24 172.16.2.11  "rate 1000mbit delay 50ms 3ms loss 0.5%" ;;
-        "eugw:as") add_route 172.16.4.0/24 172.16.5.13  "rate 1000mbit delay 75ms 6ms loss 0.5%" ;;
+        "eugw:na") add_route 172.16.1.0/24 172.16.2.11  "rate ${REGION_RATE} delay 50ms 3ms loss 0.5%" ;;
+        "eugw:as") add_route 172.16.4.0/24 172.16.5.13  "rate ${REGION_RATE} delay 75ms 6ms loss 0.5%" ;;
         "eugw:ad") add_route 172.16.7.0/24 172.16.9.14  "" ;;
 
-        "asgw:eu") add_route 172.16.3.0/24 172.16.5.12  "rate 1000mbit delay 75ms 6ms loss 0.5%" ;;
-        "asgw:na") add_route 172.16.1.0/24 172.16.6.11  "rate 1000mbit delay 100ms 6ms loss 0.5%" ;;
+        "asgw:eu") add_route 172.16.3.0/24 172.16.5.12  "rate ${REGION_RATE} delay 75ms 6ms loss 0.5%" ;;
+        "asgw:na") add_route 172.16.1.0/24 172.16.6.11  "rate ${REGION_RATE} delay 100ms 6ms loss 0.5%" ;;
         "asgw:ad") add_route 172.16.7.0/24 172.16.8.14  "" ;;
 
         "adgw:eu") add_route 172.16.3.0/24 172.16.9.12  "" ;;

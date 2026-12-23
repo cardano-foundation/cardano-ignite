@@ -1,0 +1,147 @@
+--- # Required Testnet Parameters
+poolCount: 6
+poolCost: 340000000
+poolMargin: 0.0
+poolPledge: 0
+delegatedSupply: 600000000000000
+systemStart: 'now'
+systemStartDelay: 5
+networkMagic: 42
+testnetDomain: example
+
+--- # Optional Byron Genesis Overide
+protocolConsts:
+  k: 90
+
+--- # Optional Shelley Genesis Overide
+slotLength: 1
+epochLength: 17280
+securityParam: 90
+maxLovelaceSupply: 45000000000000000
+protocolParams:
+  maxBlockBodySize: 90112
+  decentralisationParam: 0
+  # Dijkstra's version: the testnet forks to Dijkstra at genesis.
+  protocolVersion:
+    major: 12
+    minor: 0
+
+--- # Optional Alonzo Genesis Overide
+
+--- # Optional Conway / Dijkstra Genesis Overide
+# genesis-cli.py merges this document into BOTH conway-genesis.json and
+# dijkstra-genesis.json. The Leios EB tx budget lives in the Dijkstra genesis:
+# 1 MiB, filled with ~1.2 KB txs (FIREHOSE_PAD_BYTES, default 950) to keep the tx
+# count the workstation can handle. The reference list (~38 bytes per tx) is
+# capped at 100000 bytes, not the default 40000 (~1050 txs), so the byte budget
+# binds first. ConwayGenesis ignores the extra keys.
+maxEndorserBlockTxsSize: 1048576
+maxEndorserBlockReferencesSize: 100000
+
+--- # Optional Node Config Overide
+# Leios runs in the Dijkstra era. This doc mirrors the Leios node config from
+# simple_leios_source on top of global_network's peer/topology tuning.
+# ExperimentalHardForksEnabled MUST be true for the node to parse DijkstraGenesisFile /
+# TestDijkstraHardForkAtEpoch (POM.hs:386).
+ExperimentalHardForksEnabled: true
+# Scheduled egress budget in Mb/s (0 turns scheduling off). At 4 Mb/s a 1 MiB
+# EB takes 2.1 s per copy, so a relay serving more than three pullers cannot
+# finish an EB inside the 7 s vote window and the tiers decide who gets it.
+# Earlier runs on 2026-10-01: 20, 16 and 10 Mb/s kept every node under 1% busy.
+EgressBudgetMbps: 4
+ExperimentalProtocolsEnabled: true
+LastKnownBlockVersion-Alt: 0
+LastKnownBlockVersion-Major: 3
+LastKnownBlockVersion-Minor: 1
+MaxConcurrencyBulkSync: 2
+MaxConcurrencyDeadline: 4
+MaxKnownMajorProtocolVersion: 2
+# Mempool tx-validation TIME budget (DiffTime seconds).
+MempoolTimeoutSoft: 5
+MempoolTimeoutHard: 15
+MempoolTimeoutCapacity: 20
+# Off by default; the Leios testnet (rc-2026w50) turns it on.
+LeiosAdaptiveEndorsements:
+  Enabled: false
+PeerSharing: true
+RequiresNetworkMagic: "RequiresMagic"
+SyncTargetNumberOfActivePeers: 2
+SyncTargetNumberOfEstablishedPeers: 2
+SyncTargetNumberOfKnownPeers: 2
+SyncTargetNumberOfRootPeers: 0
+TargetNumberOfActiveBigLedgerPeers: 2
+TargetNumberOfActivePeers: 5
+TargetNumberOfEstablishedBigLedgerPeers: 3
+TargetNumberOfEstablishedPeers: 6
+TargetNumberOfKnownBigLedgerPeers: 5
+TargetNumberOfKnownPeers: 8
+TargetNumberOfRootPeers: 4
+TestAllegraHardForkAtEpoch: 0
+TestAlonzoHardForkAtEpoch: 0
+TestBabbageHardForkAtEpoch: 0
+TestConwayHardForkAtEpoch: 0
+# Fork to Leios/Dijkstra at genesis (from-genesis network).
+TestDijkstraHardForkAtEpoch: 0
+TestMaryHardForkAtEpoch: 0
+TestShelleyHardForkAtEpoch: 0
+TurnOnLogMetrics: true
+TraceOptions:
+  Mempool:
+    severity: Info
+  # Silence drops only the log lines; these namespaces' metrics are still exported.
+  Mempool.AddedTx:
+    severity: Silence
+  Forge.Loop.StartLeadershipCheck:
+    severity: Silence
+  Forge.Loop.NodeNotLeader:
+    severity: Silence
+  Forge.StateInfo:
+    severity: Silence
+  LeiosNotify.Remote.Send.RequestNext:
+    severity: Silence
+  LeiosNotify.Remote.Receive.RequestNext:
+    severity: Silence
+  BlockFetch.Client:
+    severity: Info
+  ChainSync.Client:
+    severity: Info
+  Net.InboundGovernor:
+    severity: Info
+  # one Debug line per node-to-node connection: the peer's egress tier at setup
+  Net.Mux.Remote.EgressRank:
+    severity: Debug
+  # every 13 s: connections per standing (Counts) and each connection whose
+  # standing changed (Changes); Info, below the default Notice
+  Net.Egress.Standing:
+    severity: Info
+  # the big-ledger pools' relays behind the credit buckets: rebuilds and
+  # the periodic re-resolution
+  Net.Peers.PoolRelays:
+    severity: Debug
+  Net.PeerSelection.Actions:
+    severity: Info
+  Net.Server:
+    severity: Info
+  # As the Leios testnet (rc-2026w50): Leios at Info plus one line per
+  # accepted vote; the rest of Leios.VoteState is noisy at Debug.
+  Leios:
+    severity: Info
+    maxFrequency: 0
+  Leios.VoteState.VoteAdded:
+    severity: Debug
+    maxFrequency: 0
+  LeiosDB:
+    severity: Debug
+    maxFrequency: 0
+  LeiosFetch.Client:
+    severity: Debug
+    maxFrequency: 0
+  LeiosFetch.Server:
+    severity: Debug
+    maxFrequency: 0
+  LeiosNotify.Remote:
+    severity: Debug
+    maxFrequency: 0
+  LeiosFetch.Remote:
+    severity: Debug
+    maxFrequency: 0

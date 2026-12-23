@@ -136,6 +136,13 @@ insert_genesis_hashes() {
     jq ".ByronGenesisHash = \"${BYRON_GENESIS_JSON}\"" "${CONFIG_JSON}" | write_file "${CONFIG_JSON}"
     jq ".ConwayGenesisHash = \"${CONWAY_GENESIS_JSON}\"" "${CONFIG_JSON}" | write_file "${CONFIG_JSON}"
     jq ".ShelleyGenesisHash = \"${SHELLEY_GENESIS_JSON}\"" "${CONFIG_JSON}" | write_file "${CONFIG_JSON}"
+
+    # Dijkstra/Leios genesis hash — only present on Leios testnets. Guarded so other
+    # (non-Leios) testnets, which have no dijkstra-genesis.json, are unaffected.
+    if [ -f "${SRC_DIR}/dijkstra-genesis.json" ]; then
+        DIJKSTRA_GENESIS_JSON="$(cardano-cli latest genesis hash --genesis ${SRC_DIR}/dijkstra-genesis.json)"
+        jq ".DijkstraGenesisHash = \"${DIJKSTRA_GENESIS_JSON}\"" "${CONFIG_JSON}" | write_file "${CONFIG_JSON}"
+    fi
 }
 
 config_database_instance() {
@@ -168,7 +175,7 @@ EOF
 }
 
 config_db_sync_config_json() {
-    # .TraceOptions."".severity
+    # .TraceOptions."".severity, and .minSeverity in an iohk-monitoring config
     local severity
     case "${MIN_SEVERITY,,}" in
         debug) severity="Debug" ;;
@@ -178,7 +185,7 @@ config_db_sync_config_json() {
             severity="Info"
             ;;
     esac
-    jq --arg severity "${severity}" '.TraceOptions."".severity = $severity' "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
+    jq --arg severity "${severity}" '.TraceOptions."".severity = $severity | if has("minSeverity") then .minSeverity = $severity else . end' "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"
 
     # .PrometheusPort
     jq ".PrometheusPort = ${PROMETHEUS_PORT}" "${DBSYNC_CONFIG_JSON}" | write_file "${DBSYNC_CONFIG_JSON}"

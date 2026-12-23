@@ -1,5 +1,5 @@
-.PHONY: all block blockperf build canary check clean dbsync down example_zone help node_graph pools prerequisites prometheus_target query TESTNET up up-all validate yaci
-.SILENT: all block blockperf build canary check dbsync down pools prerequisites query up up-all validate yaci
+.PHONY: all block blockperf build canary check clean dbsync down ebperf example_zone help mempool node_graph pools prerequisites prometheus_target query roll TESTNET up up-all validate yaci
+.SILENT: all block blockperf build canary check dbsync down ebperf mempool pools prerequisites query roll up up-all validate yaci
 
 # Required for builds on OSX ARM
 export DOCKER_DEFAULT_PLATFORM?=linux/amd64
@@ -54,11 +54,15 @@ help:
 	@printf "  \033[34m%-30s\033[0m %s\n" GRAFANA_HOST/GRAFANA_PORT "Grafana bind address and port (Example: GRAFANA_PORT=3001)"
 	@printf "  \033[34m%-30s\033[0m %s\n" HOST_INTERFACE "Parent network interface for the testnet networks (Example: HOST_INTERFACE=dummy0)"
 	@printf "  \033[34m%-30s\033[0m %s\n" LOKI_HOST/LOKI_PORT "Loki bind address and port (Example: LOKI_PORT=3101)"
+	@printf "  \033[34m%-30s\033[0m %s\n" MEMPOOL_REFRESH "Repaint 'make mempool' every N seconds (Example: MEMPOOL_REFRESH=2)"
+	@printf "  \033[34m%-30s\033[0m %s\n" MEMPOOL_WINDOW "Seconds of snapshots 'make mempool' considers; default twice the snapshot interval (Example: MEMPOOL_WINDOW=300)"
+	@printf "  \033[34m%-30s\033[0m %s\n" NODES "Nodes 'make roll' recreates, in order; default every running node (Example: NODES=\"p1r1 p1r2\")"
 	@printf "  \033[34m%-30s\033[0m %s\n" NO_INTERPOOL_LOCALROOTS "Do not add other pools to localRoots, rely on P2P discovery (Example: NO_INTERPOOL_LOCALROOTS=true)"
 	@printf "  \033[34m%-30s\033[0m %s\n" PRE_EPOCHS "Number of epochs of blocks to synthesize before the nodes start (Example: PRE_EPOCHS=4)"
 	@printf "  \033[34m%-30s\033[0m %s\n" PROFILING "Set to enable GHC profiling when building cardano-node (Example: PROFILING=1)"
 	@printf "  \033[34m%-30s\033[0m %s\n" DEBUG_INFO "Set to build cardano-node with DWARF debug info for perf (Example: DEBUG_INFO=1)"
 	@printf "  \033[34m%-30s\033[0m %s\n" PSQL_HOST/PSQL_PORT "PostgreSQL bind address and port (Example: PSQL_PORT=5433)"
+	@printf "  \033[34m%-30s\033[0m %s\n" ROLL_PAUSE/ROLL_TIMEOUT "Seconds 'make roll' waits between nodes (30) and for a node to adopt a new block (300) (Example: ROLL_PAUSE=10)"
 	@printf "  \033[34m%-30s\033[0m %s\n" SHUTDOWN_ON_BLOCK "Shut down cardano-node after syncing to a block (Example: SHUTDOWN_ON_BLOCK=123456)"
 	@printf "  \033[34m%-30s\033[0m %s\n" SHUTDOWN_ON_SLOT "Shut down cardano-node after syncing to a slot (Example: SHUTDOWN_ON_SLOT=5000)"
 	@echo
@@ -73,6 +77,8 @@ help:
 	@echo "    make canary"
 	@echo "    make check"
 	@echo "    make dbsync"
+	@echo "    make ebperf"
+	@echo "    make mempool"
 	@echo "    make pools"
 	@echo "    make query testnet=simple_network_binary"
 	@echo "    make status"
@@ -147,6 +153,18 @@ testnets/%/.env.tmp: TESTNET
 	fi \
 	&& if [ "$${SHUTDOWN_ON_SLOT+set}" = "set" ]; then \
 		echo "SHUTDOWN_ON_SLOT=$${SHUTDOWN_ON_SLOT}" >> testnets/$*/.env.tmp; \
+	fi \
+	&& if [ "$${TX_SUBMISSION_LOGIC_VERSION+set}" = "set" ]; then \
+		echo "TX_SUBMISSION_LOGIC_VERSION=$${TX_SUBMISSION_LOGIC_VERSION}" >> testnets/$*/.env.tmp; \
+	fi \
+	&& if [ "$${TX_GEN_MODE+set}" = "set" ]; then \
+		echo "TX_GEN_MODE=$${TX_GEN_MODE}" >> testnets/$*/.env.tmp; \
+	fi \
+	&& if [ "$${FIREHOSE_PAD_BYTES+set}" = "set" ]; then \
+		echo "FIREHOSE_PAD_BYTES=$${FIREHOSE_PAD_BYTES}" >> testnets/$*/.env.tmp; \
+	fi \
+	&& if [ "$${MEMPOOL_MONITOR_INTERVAL+set}" = "set" ]; then \
+		echo "MEMPOOL_MONITOR_INTERVAL=$${MEMPOOL_MONITOR_INTERVAL}" >> testnets/$*/.env.tmp; \
 	fi
 
 build: TESTNET prerequisites testnets/${testnet}/graph_nodes.sql testnets/${testnet}/coredns/example.zone testnets/${testnet}/prometheus/prometheus.yml testnets/${testnet}/prometheus/rules.yml ## Build testnet
@@ -218,6 +236,26 @@ down: TESTNET ## Stop testnet
 		ip link show "$${HOST_INTERFACE}.$${vlan}" >/dev/null 2>&1 && ip link delete "$${HOST_INTERFACE}.$${vlan}" || true ; \
 	done && \
 	rm -f .env.tmp
+
+# Without testnet=, roll the one testnet that is up (.env.tmp and running containers).
+roll: ## Recreate the running testnet's nodes one at a time to pick up a rebuilt image or changed settings
+	if [ -z "${testnet}" ]; then \
+		running=""; \
+		for f in testnets/*/.env.tmp; do \
+			[ -f "$$f" ] || continue; \
+			t=$$(basename $$(dirname $$f)); \
+			if [ -n "$$(cd testnets/$$t && docker compose --env-file .env.tmp ps -q 2>/dev/null)" ]; then running="$$running $$t"; fi; \
+		done; \
+		set -- $$running; \
+		if [ $$# -ne 1 ]; then \
+			echo "* Please define the testnet argument (running testnets:$${running:- none})"; \
+			exit 1; \
+		fi; \
+		$(MAKE) --no-print-directory roll testnet=$$1; \
+	else \
+		$(BUILD_CHECK) && \
+		ROLL_PAUSE="$(ROLL_PAUSE)" ROLL_TIMEOUT="$(ROLL_TIMEOUT)" ./scripts/roll.sh ${testnet} $(NODES); \
+	fi
 
 status: ## Show which testnets are up and their container status
 	@found=""; \
@@ -345,6 +383,17 @@ blockperf: ## Show block adoption statistics, overall and per region (delays in 
 	echo
 	docker exec -ti sidecar /usr/bin/psql --host db.example --dbname sidecar --user sidecar --command="SELECT COUNT(DISTINCT hash) AS blocks, COUNT(*) AS adoptions, ROUND(AVG(delay)::numeric,3) AS mean, ROUND(MIN(delay)::numeric,3) AS min, ROUND((PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p25, ROUND((PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p50, ROUND((PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p90, ROUND((PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p99, ROUND(MAX(delay)::numeric,3) AS max FROM block_adoption;" --command="SELECT region, COUNT(DISTINCT hash) AS blocks, COUNT(*) AS adoptions, ROUND(AVG(delay)::numeric,3) AS mean, ROUND(MIN(delay)::numeric,3) AS min, ROUND((PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p25, ROUND((PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p50, ROUND((PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p90, ROUND((PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p99, ROUND(MAX(delay)::numeric,3) AS max FROM block_adoption GROUP BY region ORDER BY region;"
 
+ebperf: ## Show endorser block statistics, overall and per region (Leios testnets)
+	echo "EB adoption delay: time in seconds from the start of the slot an endorser"
+	echo "block was forged in until a node adopted it, overall and per region."
+	echo "EB certification latency: slots from an EB's forge slot until a node saw"
+	echo "it certified (last table)."
+	echo
+	docker exec -ti sidecar /usr/bin/psql --host db.example --dbname sidecar --user sidecar --command="SELECT COUNT(DISTINCT eb_hash) AS ebs, COUNT(*) AS adoptions, ROUND(AVG(delay)::numeric,3) AS mean, ROUND(MIN(delay)::numeric,3) AS min, ROUND((PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p25, ROUND((PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p50, ROUND((PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p90, ROUND((PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p99, ROUND(MAX(delay)::numeric,3) AS max FROM eb_adoption;" --command="SELECT region, COUNT(DISTINCT eb_hash) AS ebs, COUNT(*) AS adoptions, ROUND(AVG(delay)::numeric,3) AS mean, ROUND(MIN(delay)::numeric,3) AS min, ROUND((PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p25, ROUND((PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p50, ROUND((PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p90, ROUND((PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY delay))::numeric,3) AS p99, ROUND(MAX(delay)::numeric,3) AS max FROM eb_adoption GROUP BY region ORDER BY region;" --command="SELECT COUNT(DISTINCT eb_hash) AS ebs, COUNT(*) AS certifications, ROUND(AVG(latency_slots)::numeric,1) AS mean, MIN(latency_slots) AS min, ROUND((PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY latency_slots))::numeric,1) AS p25, ROUND((PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY latency_slots))::numeric,1) AS p50, ROUND((PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY latency_slots))::numeric,1) AS p90, ROUND((PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY latency_slots))::numeric,1) AS p99, MAX(latency_slots) AS max FROM eb_certification;"
+
+
+mempool: ## Show mempool colour composition per node (global_network_leios)
+	./scripts/mempool.sh
 
 block: ## Run Blockfrost query on '/blocks/latest'
 	docker exec -ti blockfrost curl http://127.0.0.1:3000/blocks/latest | jq
