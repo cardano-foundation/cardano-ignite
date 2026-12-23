@@ -4,6 +4,7 @@
 # - TX_SUBMISSION_LOGIC_VERSION selects the tx-submission logic (1 or 2, default 2)
 # TCP_CC and TCP_SSAI set every container's congestion control and slow start
 # after idle (default bbr and 0), e.g. TCP_CC=cubic TCP_SSAI=1 for Linux's default.
+# REGION_RATE sets the rate of the links between regions (default 1000mbit).
 #
 # Example:
 #   TX_SUBMISSION_LOGIC_VERSION=1 make up-all testnet=global_network_leios
@@ -707,6 +708,7 @@ services:
     hostname: nagw.example
     environment:
       GATEWAY_ID: "nagw"
+      REGION_RATE: ${REGION_RATE:-1000mbit}
       GATEWAY_PEERS: "eu as ad"
     networks:
       net_na:
@@ -730,6 +732,7 @@ services:
     hostname: eugw.example
     environment:
       GATEWAY_ID: "eugw"
+      REGION_RATE: ${REGION_RATE:-1000mbit}
       GATEWAY_PEERS: "na as ad"
     networks:
       net_eu:
@@ -753,6 +756,7 @@ services:
     hostname: asgw.example
     environment:
       GATEWAY_ID: "asgw"
+      REGION_RATE: ${REGION_RATE:-1000mbit}
       GATEWAY_PEERS: "eu na ad"
     networks:
       net_as:
