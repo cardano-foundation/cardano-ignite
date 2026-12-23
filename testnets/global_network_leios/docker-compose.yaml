@@ -2,6 +2,8 @@
 
 # Benchmarking knobs, passed to every node through env_{na,eu,as}.base:
 # - TX_SUBMISSION_LOGIC_VERSION selects the tx-submission logic (1 or 2, default 2)
+# TCP_CC and TCP_SSAI set every container's congestion control and slow start
+# after idle (default bbr and 0), e.g. TCP_CC=cubic TCP_SSAI=1 for Linux's default.
 #
 # Example:
 #   TX_SUBMISSION_LOGIC_VERSION=1 make up-all testnet=global_network_leios
@@ -10,6 +12,12 @@ x-base: &base
   restart: unless-stopped
   cap_add:
     - NET_ADMIN
+  # Recommended TCP settings for Leios. Set per container: a new network
+  # namespace copies the host's congestion control but starts with slow start
+  # after idle on. Needs the tcp_bbr module available on the host.
+  sysctls:
+    net.ipv4.tcp_congestion_control: ${TCP_CC:-bbr}
+    net.ipv4.tcp_slow_start_after_idle: "${TCP_SSAI:-0}"
   # Allows io_uring, which Docker's default seccomp profile blocks. Needed for
   # LEDGER_DB_BACKEND=V2LSM (the blockio-uring-based LSM ledger backend); a
   # no-op for nodes using V1LMDB/V2InMemory. See cardano-node/seccomp-io_uring.json.

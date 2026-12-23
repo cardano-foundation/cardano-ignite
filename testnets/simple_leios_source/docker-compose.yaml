@@ -2,6 +2,12 @@
 
 x-base: &base
   restart: unless-stopped
+  # Recommended TCP settings for Leios. Set per container: a new network
+  # namespace copies the host's congestion control but starts with slow start
+  # after idle on. Needs the tcp_bbr module available on the host.
+  sysctls:
+    net.ipv4.tcp_congestion_control: bbr
+    net.ipv4.tcp_slow_start_after_idle: "0"
   # Allows io_uring, which Docker's default seccomp profile blocks. Needed for
   # LEDGER_DB_BACKEND=V2LSM (the blockio-uring-based LSM ledger backend); a
   # no-op for nodes using V1LMDB/V2InMemory. See cardano-node/seccomp-io_uring.json.
